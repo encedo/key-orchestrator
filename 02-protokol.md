@@ -26,7 +26,7 @@ wybranego typu, przy czym:
 | G3 | Wspólny wkład | Nikt nie wybiera K; zależy on od klucza sesji każdego modułu |
 | G4 | Zgodność | Albo wszystkie N modułów mają ten sam K, albo ceremonia jest uznana za nieudaną |
 | G5 | Ślepy serwer | Serwer pośredniczy, ale nie może podsłuchać, podmienić uczestnika ani wejść do składu |
-| G6 | Ślad | Klucz sesji zostaje w module; K jest kluczem pochodnym bez `ATT`, z udokumentowaną drogą do klucza sesji |
+| G6 | Ślad | K jest kluczem pochodnym bez `ATT`, z udokumentowaną drogą do atestowanego klucza sesji: atestacje w zapisie ceremonii, kroki `KEY_DERIVE` w podpisanym logu modułu. Po ceremonii w module zostaje tylko K |
 
 Poza zakresem: podział klucza (threshold). To jest **replikacja** — każdy moduł ma cały K i może go używać sam.
 
@@ -269,12 +269,24 @@ pamięci karty przeglądarki. F3 sprowadziłoby to do jednego logowania.
 
 | Klucz | Flagi | Los po ceremonii |
 |---|---|---|
-| Klucz sesji | `ATT,PKEY,ECDH` | zostaje (wymaganie 9) |
-| Klucze robocze węzłów, najwyżej ⌈log₂ N⌉ − 1 | `PKEY,ECDH`, bez `ATT` | niepotrzebne; zalecane usunięcie |
-| Klucz wynikowy K | wg `P`, bez `ATT` | cel ceremonii |
+| Klucz sesji | `ATT,PKEY,ECDH` | usuwany |
+| Klucz PQ | `ATT,PKEY,HPKE,MLKEM` | usuwany |
+| Klucze robocze węzłów, najwyżej ⌈log₂ N⌉ − 1 | `PKEY,ECDH`, bez `ATT` | usuwane |
+| Klucz wynikowy K | wg `P`, bez `ATT` | zostaje: cel ceremonii |
 
-Ślad w logu: `KEY_DERIVE` (nowy KID ‖ KID rodzica) dla każdego kroku, więc droga
-`K ← węzeł ← … ← klucz sesji` jest w podpisanym logu także po usunięciu kluczy roboczych.
+Sprzątanie to jeden token `keymgmt:del` po zapieczętowaniu K (decyzja 2026-11-27, zmienia pkt 9
+wymagań: klucz sesji nie zostaje). Powody:
+
+- Ślad nie potrzebuje kluczy. Atestacje klucza sesji, PQ i węzłów są w zapisie ceremonii, a
+  `KEY_DERIVE` (nowy KID ‖ KID rodzica) dla każdego kroku zostaje w podpisanym logu modułu, więc droga
+  `K ← węzeł ← … ← klucz sesji` da się sprawdzić także po usunięciu.
+- Klucz sesji w module pozwala uczestnikowi w dowolnym momencie później wyprowadzić łańcuch jeszcze raz
+  w trybie `ECDH_RAW` i policzyć K poza modułem (9.1 w KO1-CRYPTO.md, DEV-537). Usunięcie zamyka to okno
+  po ceremonii; w jej trakcie luka zostaje do KO2.
+- Klucz PQ w module pozwala później otworzyć udziały `S_i`, jeśli ktoś nagrał wiadomości z tablicy.
+
+Gdy sprzątanie się nie uda albo uczestnik odmówi, K i tak jest zapieczętowany; strona pokazuje, co
+zostało, z przyciskiem do usunięcia.
 
 **Odstępstwo od pkt 9 wymagań:** bezpośrednim rodzicem K jest klucz sesji tylko u tego uczestnika,
 którego liść jest dzieckiem korzenia (na rysunku: M5). U pozostałych łańcuch ma do ⌈log₂ N⌉ ogniw.

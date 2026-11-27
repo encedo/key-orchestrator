@@ -13,7 +13,8 @@ const n = Number(process.argv[2] ?? 3);
 const out = path.resolve(process.argv[3] ?? new URL('./shots', import.meta.url).pathname);
 const chromeBin = process.argv[4] ?? process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 await fs.mkdir(out, { recursive: true });
-setTimeout(() => { console.error('FAIL timed out'); process.exit(2); }, process.env.KO_VIDEO === 'on' ? 600_000 : 300_000).unref();
+let closeBrowser = async () => {};
+setTimeout(async () => { console.error('FAIL timed out'); await closeBrowser(); process.exit(2); }, Number(process.env.KO_TIMEOUT ?? (process.env.KO_VIDEO === 'on' ? 600_000 : 300_000))).unref();
 
 // KO_VIDEO=on: screencast of every tab, short pauses on the screens, captions, then one video (trial/video-encode.mjs).
 const VIDEO = process.env.KO_VIDEO === 'on';
@@ -35,6 +36,11 @@ const chrome = spawn(chromeBin, ['--headless=new', '--disable-gpu', '--no-first-
   ...(VIDEO ? ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] : [])], { stdio: 'ignore' });
 let ver;
 for (let i = 0; i < 50 && !ver; i++) { await new Promise((r) => setTimeout(r, 200)); ver = await fetch(`http://127.0.0.1:${dbg}/json/version`).then((r) => r.json()).catch(() => null); }
+// Browser.close first: a snap Chromium does not take signals from outside its sandbox.
+closeBrowser = async () => {
+  try { const b = new WebSocket(ver.webSocketDebuggerUrl); await new Promise((r) => { b.onopen = r; b.onerror = r; }); b.send(JSON.stringify({ id: 1, method: 'Browser.close' })); await sleep(500); } catch { /* gone */ }
+  try { chrome.kill(); } catch { /* gone */ }
+};
 
 class Tab {
   constructor(ws, name) { this.ws = ws; this.name = name; this.id = 0; this.wait = new Map(); this.errors = [];
@@ -77,10 +83,12 @@ class Tab {
   click(text) { return this.until(`button "${text}"`, `(() => { const b = [...document.querySelectorAll('button, a.button')].find(x => x.textContent.trim() === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`); }
   set(sel, value) { return this.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', {bubbles:true})); e.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`); }
   h1() { return this.eval('document.querySelector("h1")?.textContent ?? ""'); }
-  async shot(file) { const r = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }); await fs.writeFile(path.join(out, file), Buffer.from(r.result.data, 'base64')); }
+  // A tab in the background gets no frames in headless Chrome: bring it to the front first.
+  async shot(file) { await this.send('Page.bringToFront'); const r = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }); await fs.writeFile(path.join(out, file), Buffer.from(r.result.data, 'base64')); }
 }
 
-const log = (t, m) => console.log(`  ${t.name}: ${m}`);
+const t0 = Date.now();
+const log = (t, m) => console.log(`  [${Math.round((Date.now() - t0) / 1000)} s] ${t.name}: ${m}`);
 try {
   const tabs = [];
   for (let i = 0; i < n; i++) tabs.push(await Tab.open(`seat${i + 1}`, i));
@@ -137,8 +145,20 @@ try {
   for (const t of tabs) await t.until('the record', `document.querySelector('h1')?.textContent.includes('is now sealed')`);
   const kids = await Promise.all(tabs.map((t) => t.eval(`document.querySelector('dd.kid')?.firstChild?.textContent`)));
   step(`Gotowe: ten sam klucz w ${n} modułach (KID ${String(kids[0]).slice(0, 12)}…), klucze robocze usunięte`, 0);
-  console.log(`  result: ${kids[0]}  same in every tab: ${new Set(kids).size === 1}`);
-  await a.shot('E8-record.png'); await pause(5000);
+  log(a, `result: ${kids[0]}  same in every tab: ${new Set(kids).size === 1}`);
+  log(a, 'record shown'); await a.shot('E8-record.png'); log(a, 'shot'); await pause(5000);
+  // Cleanup: every module keeps only the new key.
+  const clean = await Promise.all(tabs.map((t) => t.eval(`[...document.querySelectorAll('.line .what')].some(x => x.textContent.includes('only the new key'))`)));
+  log(a, `only the new key left in every module: ${clean.every(Boolean)}`);
+  await a.eval(`document.querySelector('.line .info').click()`);
+  await a.shot('E8-record-keys.png'); log(a, 'shot keys');
+  step('Zapis ceremonii sprawdzony na stronie: każda atestacja, słowa, drzewo', 0);
+  await a.click('Check it now');
+  const verdict = await a.until('the check', `(() => { const t = document.querySelector('h1')?.textContent ?? ''; return /^Valid|does not hold/.test(t) && t; })()`);
+  await a.click('Check against my module');
+  log(a, `module: ${await a.until('the module answer', `document.querySelector('.notice, .card-body > .stack-s .error')?.textContent`)}`);
+  log(a, `check: ${verdict}`);
+  await a.shot('E10-check.png'); await pause(4000);
   if (VIDEO) {
     for (const t of tabs) await t.send('Page.stopScreencast');
     console.log(`  frames: ${frames.length} (${tabs.map((t) => frames.filter((f) => f.tab === t.idx).length).join('/')})`);
@@ -155,7 +175,7 @@ try {
   console.error('FAIL', e.message);
   process.exitCode = 1;
 } finally {
-  try { chrome.kill(); } catch { /* gone */ }
+  await closeBrowser();
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
   server.close();
   setTimeout(() => process.exit(), 300);

@@ -64,3 +64,46 @@ td.state { white-space: nowrap; }
 .page-head p.eyebrow.risk { color: var(--exposed); }
 .pairs { display: flex; flex-wrap: wrap; gap: 6px 22px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .pairs b { font-weight: 500; letter-spacing: .12em; }
+
+/* (?) - one line on hover, the section under it on a click. The open state lives in the page (S.open). */
+.info { position: relative; width: 20px; height: 20px; flex: none; padding: 0; border-radius: 50%; border: 1px solid var(--rule-firm); background: none; color: var(--muted); font: 600 11px/1 var(--mono); cursor: pointer; display: inline-grid; place-items: center; }
+.info:hover, .info[aria-expanded="true"] { border-color: var(--sealed-line); color: var(--sealed); background: var(--sealed-soft); }
+.info::after { content: attr(data-tip); position: absolute; right: -6px; bottom: calc(100% + 8px); width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 4px; background: var(--ink); color: var(--surface); font: 400 12px/1.4 var(--sans); text-align: left; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 5; }
+.info:hover::after, .info:focus-visible::after { opacity: 1; }
+.info[aria-expanded="true"]::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .info::after { transition: none; } }
+@media (hover: none) { .info::after { display: none; } }
+.more { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-left: 2px solid var(--sealed-line); border-radius: 0 4px 4px 0; background: var(--sunken); font-size: 14px; color: var(--ink-soft); }
+.more b { color: var(--ink); font-weight: 600; }
+.aside { display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--ink-soft); }
+.small { font-size: 13.5px; }
+.p-small, p.mono.small { font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* E1: the three steps in one line, the four facts as labels */
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 15px; color: var(--ink); }
+.flow-step { display: inline-flex; align-items: baseline; gap: 8px; }
+.flow .arrow { color: var(--rule-firm); font-family: var(--mono); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { display: inline-flex; align-items: center; gap: 8px; padding: 4px 5px 4px 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13.5px; color: var(--ink-soft); }
+
+/* E8: one line per topic under the result */
+.status-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .status-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .status-grid.cols-4 { grid-template-columns: 1fr; } }
+.card > .line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 24px; border-top: 1px solid var(--rule); font-size: 15px; color: var(--ink-soft); }
+.line .what { flex: 1 1 280px; }
+.card > .more { margin: 0 24px 16px; }
+.card > .table-wrap { border-top: 1px solid var(--rule); }
+
+/* Check a record */
+.drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1.5px dashed var(--rule-firm); border-radius: 6px; background: var(--sunken); font-size: 13px; color: var(--ink-soft); }
+.drop span { overflow-wrap: anywhere; }
+.words.small { font-size: 17px; gap: 8px 18px; }
+.vchecks { display: flex; flex-direction: column; gap: 8px; }
+.vcheck { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 14.5px; }
+.vcheck b { font-weight: 600; color: var(--ink); margin-right: 8px; }
+.vcheck .sub { color: var(--muted); font-size: 13.5px; }
+.vcheck .ok { color: var(--sealed); font-family: var(--mono); }
+.vcheck .no { color: var(--exposed); font-family: var(--mono); }
+.vcheck .skip { color: var(--muted); font-family: var(--mono); }
+.field.grow { flex: 1 1 280px; }

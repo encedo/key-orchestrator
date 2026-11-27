@@ -193,7 +193,7 @@ async function readBody(req) {
 }
 
 function servePage(res, path) {
-  const f = FILES.get(/^\/c\/[0-9a-f]{32}$/.test(path) ? '/' : path);
+  const f = FILES.get(/^\/c\/[0-9a-f]{32}$/.test(path) || path === '/check' ? '/' : path);
   if (!f) return false;
   send(res, 200, f.body, { 'content-type': f.type, 'cache-control': 'no-cache' });
   return true;

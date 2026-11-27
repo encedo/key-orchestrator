@@ -220,8 +220,11 @@ export class Participant {
       this.#emit('running', { round: 0 });
       const S = await this.#pq();
       await this.#rounds(S);
-      await this.#cleanup();
-      this.#emit('sealed', { kid: this.resultKid });
+      // The key is sealed in every module by now: a cleanup that fails or is declined does not undo
+      // that. What is left is listed, and the page offers to remove it.
+      let left = [];
+      try { await this.#cleanup(); } catch { left = this.#leftInModule().filter((k) => k.kid !== this.resultKid); }
+      this.#emit('sealed', { kid: this.resultKid, left });
       return this.record;
     } catch (e) {
       if (e instanceof CeremonyError && e.code !== 'stopped') { try { await this.#post({ t: 'abort', seat: this.seat, reason: e.message }); } catch { /* the board is gone */ } }
@@ -337,7 +340,7 @@ export class Participant {
       this.record = {
         v: P.v, P, th0: K.toHex(await K.TH0(P)), th1: K.toHex(this.th1), th2: K.toHex(this.th2), words: this.words,
         seats: this.seats.map((e) => ({ seat: e.seat, skid: e.skid, assurance: this.#verified.get(e.seat).assurance,
-          sessionKid: e.sessionKid, sessionPub: e.sessionPub, pqKid: e.pqKid, attSession: e.attSession, attPq: e.attPq, crt: e.crt })),
+          sessionKid: e.sessionKid, sessionPub: e.sessionPub, pqKid: e.pqKid, pqPub: e.pqPub, attSession: e.attSession, attPq: e.attPq, crt: e.crt })),
         nodes: Object.entries(nodePubs).map(([id, p]) => ({ id, pub: p,
           att: this.#msgs.filter((m) => m.t === 'node' && m.id === id).map((m) => ({ seat: m._seat, kid: m.kid, att: m.att })) })),
         result: { kid: r.kid, type: P.result.type, pubkey: pk, att: sealed.map((m) => ({ seat: m._seat, att: m.att })) },
@@ -349,12 +352,19 @@ export class Participant {
 
   // --- after the result (D5) -----------------------------------------------------------------------------
 
+  // Everything the ceremony made except the result goes: the working keys, and the session and PQ
+  // keys too. Their attestations are in the record and the KEY_DERIVE lines stay in the module's
+  // signed log, so the trail does not need them; kept, they would let a participant derive the
+  // chain again later (DEV-537) and open what was sealed to the PQ key.
   async #cleanup() {
-    if (!this.nodes.length) return;
-    const t = await this.#auth(['keymgmt:del'], `Delete ${this.nodes.length} working key(s) of this ceremony`);
-    for (const kid of this.nodes) await this.#d.hem.deleteKey(t, kid);
-    this.record.deleted = [...this.nodes];
-    this.nodes = [];
+    const kids = [...this.nodes, this.sessionKid, this.pqKid];
+    const t = await this.#auth(['keymgmt:del'], `Delete the ${kids.length} keys this ceremony made, all but the new one`);
+    this.record.deleted = [];
+    for (const kid of kids) {
+      await this.#d.hem.deleteKey(t, kid);
+      this.record.deleted.push(kid);
+      if (kid === this.sessionKid) this.sessionKid = null; else if (kid === this.pqKid) this.pqKid = null; else this.nodes = this.nodes.filter((k) => k !== kid);
+    }
   }
 
   #leftInModule() {

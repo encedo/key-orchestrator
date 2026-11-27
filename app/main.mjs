@@ -5,7 +5,7 @@
 // algorithm (ceremony.js = core/ko1.mjs + core/ceremony.mjs) stay files of their own.
 import { HEM, Attest, entropyToMnemonic } from '/hem-sdk.js';
 import * as K from '/ceremony.js';
-import { Participant } from '/ceremony.js';
+import { Participant, verifyRecord } from '/ceremony.js';
 import { HttpBoard } from '../core/board-http.mjs';
 import { h, mark, copyButton, Count, count, clock, hms, left } from './ui.mjs';
 import { makeAuthorize } from './auth.mjs';
@@ -17,6 +17,7 @@ const S = {
   cfg: null, board: null, role: null, screen: 'start', err: null,
   hemUrl: load('ko.module') ?? 'https://my.ence.do', hem: null, signedIn: null, verdict: null,
   P: null, link: null, p: null, info: {}, log: [], confirm: null, confirmed: false, record: null, left: [],
+  open: new Set(), check: null,
 };
 
 function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -39,6 +40,7 @@ function participant() {
       if (state === 'running') log(info.node ? (info.node === 'result' ? 'deriving the result key' : `deriving working key ${info.node}`) : 'post-quantum shares');
       if (state === 'seated') log(`seat ${info.seat} taken`);
       if (state === 'stopped') { log(`stopped: ${info.reason}`); S.left = info.left ?? []; }
+      if (state === 'sealed') S.left = info.left ?? [];
       draw();
     },
   });
@@ -51,8 +53,8 @@ function start() {
 
 // --- screens -------------------------------------------------------------------------------------------
 
-const SCREENS = { start: E1, module: E2, create: E3, invite: E5, seats: E4, fingerprint: E6, rounds: E7, record: E8, stopped: E9, broken: Ebroken };
-const CENTRED = ['start', 'module', 'create', 'invite', 'broken'];
+const SCREENS = { start: E1, module: E2, create: E3, invite: E5, seats: E4, fingerprint: E6, rounds: E7, record: E8, stopped: E9, check: Echeck, broken: Ebroken };
+const CENTRED = ['start', 'module', 'create', 'invite', 'check', 'broken'];
 let sig = '';
 
 function draw() {
@@ -73,31 +75,52 @@ function brand(sub = 'Key Orchestrator') {
 }
 
 function cardHead(left, right) { return h('div.card-head', {}, h('span', {}, left), h('span.v', {}, right)); }
-function items(list) { return h('dl.stack', {}, ...list.map(([t, d]) => h('div.item', {}, h('dt', {}, t), h('dd', {}, d)))); }
 function errorLine() { return S.err ? h('p.error', { role: 'alert' }, S.err) : null; }
+
+// Explanations stay out of the way: (?) shows one line on hover and opens the section on a click.
+// What is open is kept in S.open, so the redraws of the ceremony screens do not close it.
+function info(key, tip) {
+  const open = S.open.has(key);
+  return h('button.info', { type: 'button', 'aria-expanded': String(open), 'aria-label': tip, dataset: { tip },
+    onclick: () => { if (open) S.open.delete(key); else S.open.add(key); draw(); } }, '?');
+}
+function more(key, ...children) { return S.open.has(key) ? h('div.more', {}, ...children) : null; }
+/** A one-line topic with its (?) and the section it opens. */
+function aside(key, label, tip, ...children) { return [h('div.aside', {}, h('span', {}, label), info(key, tip)), more(key, ...children)]; }
+const para = (b, rest) => h('p', {}, b ? h('b', {}, b, ' ') : null, rest);
 
 // E1 - Start
 function E1() {
+  const fact = (key, label, tip) => h('span.fact', {}, label, info(key, tip));
   return h('div.signin.wide', {}, brand(),
     h('div.card', {}, cardHead('KEY CEREMONY', S.cfg?.origin ? new URL(S.cfg.origin).host : ''),
       h('div.card-body', {},
         h('h1', {}, 'One key, made together, sealed in every module.'),
-        h('div.steps', {},
-          step(1, 'Connect your module', ' — it makes a session key and proves the key was made inside it.'),
-          step(2, 'Seat the others', ' — one link; only attested modules can take a seat.'),
-          step(3, 'Compare six words, then run the rounds', ' — each module derives the same key and attests it.')),
-        h('div.row', {},
-          h('button.button', { onclick: () => { S.role = 'initiator'; S.screen = 'module'; S.err = null; draw(); } }, 'Open a ceremony'),
-          h('span.muted', {}, 'Invited? Open the link you were sent.')),
-        items([
-          ['Everyone at once', 'All modules have to be reachable while the rounds run. The rounds take seconds; comparing the words takes a call.'],
-          ['Every module holds the whole key', 'This makes copies, not shares: any one module can use the key alone.'],
-          ['The server', 'It passes sealed messages and cannot read them. It can stop a ceremony; it cannot join one.'],
-          ['Post-quantum', 'A second secret, passed with ML-KEM, goes into the key. Recording the ceremony is not enough to work the key out later.'],
-        ]))),
+        h('div.flow', {},
+          flowStep(1, 'Connect your module'), h('span.arrow', { 'aria-hidden': 'true' }, '→'),
+          flowStep(2, 'Seat the others'), h('span.arrow', { 'aria-hidden': 'true' }, '→'),
+          flowStep(3, 'Compare six words'), info('steps', 'How a ceremony goes')),
+        more('steps',
+          para('Connect your module.', 'It makes a session key and proves the key was made inside it.'),
+          para('Seat the others.', 'You send one link. Only attested modules can take a seat.'),
+          para('Compare six words, then run the rounds.', 'Each module derives the same key and attests it.')),
+        h('div.stack-s', {},
+          h('div.row', {},
+            h('button.button', { onclick: () => { S.role = 'initiator'; S.screen = 'module'; S.err = null; draw(); } }, 'Open a ceremony'),
+            h('a.button.plain', { href: '/check' }, 'Check a record')),
+          h('p.muted.small', {}, 'Invited? Open the link you were sent.')),
+        h('div.facts', {},
+          fact('copies', 'Copies, not shares', 'Every module holds the whole key'),
+          fact('online', 'Everyone online', 'All modules must be reachable during the rounds'),
+          fact('server', 'Blind server', 'It passes sealed messages only'),
+          fact('pq', 'Post-quantum', 'ML-KEM adds a second secret')),
+        more('copies', h('p', {}, 'Any one module can use the key alone. A lost module cannot be taken out of the group.')),
+        more('online', h('p', {}, 'All modules have to be reachable while the rounds run. The rounds take seconds; comparing the words takes a call.')),
+        more('server', h('p', {}, 'The server passes sealed messages and cannot read them. It can stop a ceremony; it cannot join one.')),
+        more('pq', h('p', {}, 'A second secret, passed with ML-KEM, goes into the key. Recording the ceremony is not enough to work the key out later.')))),
     h('p.note', {}, `Protocol ${K.VERSION} · firmware ${K.FW_MIN[K.VERSION].join('.')} or later`));
 }
-const step = (n, b, rest) => h('div.step', {}, h('span.step-n', {}, String(n).padStart(2, '0')), h('p', {}, h('b', {}, b), rest));
+const flowStep = (n, label) => h('span.flow-step', {}, h('span.step-n', {}, String(n).padStart(2, '0')), label);
 
 // E2 - The module
 function E2() {
@@ -108,11 +131,10 @@ function E2() {
     h('div.stack-s', {}, h('p.eyebrow', {}, v ? 'The module answered' : 'Your module'),
       h('h1', {}, v ? verdictLine(v) : 'Connect the module that will hold the key.')),
     v ? null : h('form.stack', { onsubmit: (e) => { e.preventDefault(); connect(url.value.trim()); } },
-      h('div.field', {}, h('label', { for: 'ko-url' }, 'Module address'), url,
-        h('p.hint', {}, 'The address you open the Manager at, e.g. https://my.ence.do. The module must accept this site (Settings → allowed origins).')),
-      h('p.note', {}, S.role === 'initiator'
-        ? 'This page will ask for keymgmt:gen and keymgmt:use:<the keys it makes>. It cannot list, change or delete your other keys.'
-        : 'Joining makes two keys in the module and asks to use only those.'),
+      h('div.field', {}, h('div.field-head', {}, h('label', { for: 'ko-url' }, 'Module address'), info('url', 'Where to find it')), url,
+        more('url', h('p', {}, 'The address you open the Manager at, e.g. https://my.ence.do. The module must accept this site: Settings → allowed origins.'))),
+      aside('scopes', 'What this page may do', 'Only the keys it makes',
+        h('p', {}, 'It asks to make keys (keymgmt:gen), to use the keys it made, and at the end to delete them. It cannot list, change or use your other keys.')),
       errorLine(),
       h('button.button.wide', { type: 'submit', disabled: busy }, busy ? 'Checking the module…' : 'Connect the module')),
     v ? verdictGrid(v) : null,
@@ -196,7 +218,7 @@ function E3() {
       field('Resulting key', h('select', { onchange: set('type') }, ...TYPES.map(([g, ts]) => h('optgroup', { label: g }, ...ts.map((t) => h('option', { value: t, selected: t === f.type }, t))))),
         f.type.startsWith('SHA') ? 'A module can hand out bytes derived from this key (HMAC).' : null),
       modes ? field('Use', h('select', { onchange: set('mode') }, ...modes.map((m) => h('option', { value: m, selected: m === f.mode }, m || 'signing only')))) : null,
-      field('Label', h('input', { value: f.label, maxlength: 64, required: true, oninput: (e) => { f.label = e.target.value; }, onchange: () => draw() }), '1 to 64 characters, ASCII. Every module stores the key under it.'),
+      field('Label', h('input', { value: f.label, maxlength: 64, required: true, oninput: (e) => { f.label = e.target.value; }, onchange: () => draw() }), '1 to 64 ASCII characters.'),
       field('Description', h('input', { value: f.descr, oninput: (e) => { f.descr = e.target.value; }, onchange: () => draw() }),
         h('span', {}, `${dBytes} / 128 bytes${dBytes ? ' · stored as ' : ''}`, dBytes ? h('span.mono', {}, K.toB64(new TextEncoder().encode(f.descr)).slice(0, 40)) : null)),
       field('Accept', h('select', { onchange: set('accept') }, ...accepts.map(([v, l]) => h('option', { value: v, selected: v === f.accept }, l)))),
@@ -204,10 +226,11 @@ function E3() {
     errorLine(),
     h('div.row', {}, h('button.button', { type: 'submit', disabled: S.info.opening }, S.info.opening ? 'Making the keys…' : 'Make the keys and open the ceremony'),
       h('button.button.plain', { type: 'button', onclick: () => { S.screen = 'module'; draw(); } }, 'Back')),
-    items([
-      ['What stays in your module', 'A session key and a post-quantum key (kept, as the trail of the new key), the new key itself. Working keys are deleted at the end, with your consent.'],
-      ['What the others will see', 'Your module\'s attestation: firmware, assurance, how you signed in.'],
-    ]));
+    h('div.stack-s', {},
+      aside('stays', 'What stays in your module', 'Only the new key',
+        h('p', {}, 'Only the new key. The ceremony also makes a session key, a post-quantum key and working keys; they are deleted at the end, with your consent.')),
+      aside('seen', 'What the others will see', 'Your module\'s attestation',
+        h('p', {}, 'Your module\'s attestation: firmware, assurance (PPA or EPA), how you signed in. Not who you are.'))));
   return h('div.signin.wide', {}, brand(), h('div.card', {}, cardHead('CEREMONY', new URL(S.hemUrl).host), body));
 }
 function field(label, input, hint) { return h('div.field', {}, h('label', {}, label), input, hint ? h('p.hint', {}, hint) : null); }
@@ -245,11 +268,14 @@ function E5() {
         h('div.stack-s', {}, h('p.eyebrow', {}, 'Invitation'), h('h1', {}, `You are asked to make a key with ${count(P.n - 1)} other module${P.n > 2 ? 's' : ''}.`)),
         grid,
         P.result.descr ? h('p.soft', {}, 'Description: ', h('span.mono', {}, K.toB64(new TextEncoder().encode(P.result.descr)))) : null,
-        h('p.soft', {}, 'Who opened it, only you can tell: the modules prove they are genuine, not whose they are. You will compare six words with the others before any key is made.'),
         h('div.row', {}, h('button.button', { onclick: () => { S.screen = 'module'; S.err = null; draw(); } }, 'Connect my module'),
           h('button.button.plain', { onclick: () => { location.href = '/'; } }, 'Decline')),
-        items([['What joining leaves in your module', 'A session key and a post-quantum key (kept), the new key. Working keys are deleted at the end.'],
-          ['What you cannot undo', 'Once the key is sealed, it cannot be taken back from the other modules.']]))));
+        h('div.stack-s', {},
+          aside('who', 'Who sent this?', 'Only you can tell',
+            h('p', {}, 'The modules prove they are genuine, not whose they are. You will compare six words with the others on a call before any key is made.')),
+          aside('cost', 'What joining leaves behind', 'Only the new key',
+            h('p', {}, 'Your module makes a session key and a post-quantum key for the ceremony. They are deleted at the end, with your consent; only the new key stays.'),
+            h('p', {}, 'Once the key is sealed, it cannot be taken back from the other modules.'))))));
 }
 
 async function takeSeat() {
@@ -288,14 +314,17 @@ function E4() {
       h('td.state', {}, m ? (v ? h('span.pill.sealed', {}, h('i'), 'attested') : h('span.pill', {}, h('i'), 'announced')) : h('span.pill', {}, h('i'), 'waiting'), n === p.seat ? h('span.muted', {}, '  you') : null));
   });
   return h('div.stack-l', {},
-    h('div.page-head', {}, h('p.eyebrow', {}, 'Seats'), h('h1', {}, head), h('p', {}, 'Each module that takes a seat shows the others an attestation of its keys. Every browser checks every seat itself.')),
+    h('div.page-head', {}, h('p.eyebrow', {}, 'Seats'), h('h1', {}, head)),
     S.role === 'initiator' && S.link ? h('div.card.invite', {}, cardHead('INVITATION', `open for ${left(P.expires)}`),
       h('div.card-body', {},
         h('div.field', {}, h('div.field-head', {}, h('span.name', {}, 'Link'), copyButton(S.link, 'Copy the link')), h('div.blob', {}, S.link)),
-        h('p.soft', {}, 'Send it to the others yourself. The part after # never reaches the server. Whoever holds this link and a genuine module can take a seat — that is why you will compare words next.'))) : null,
+        h('div.aside', {}, h('span.soft', {}, 'Send it to the others yourself.'), info('link', 'Who can use this link')),
+        more('link', h('p', {}, 'The part after # never reaches the server. Whoever holds this link and a genuine module can take a seat; that is why you will compare words next.')))) : null,
     h('div.card', {}, h('div.table-wrap', {}, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Seat'), h('th', {}, 'Module key'), h('th', {}, 'Tier'), h('th', {}, 'State'))),
       h('tbody', {}, rows)))),
+    h('div.stack-s', {}, ...aside('seat-check', 'How a seat is checked', 'Every browser checks every seat',
+      h('p', {}, 'Each module that takes a seat shows the others an attestation of its keys. Every browser checks every seat itself, and asks attest.encedo.com whether the module is genuine.'))),
     errorLine());
 }
 
@@ -310,7 +339,8 @@ function E6() {
     h('div.page-head', {}, h('p.eyebrow', {}, 'Fingerprint'), h('h1', {}, `${Count(P.n)} modules are seated. Compare the words before anyone goes on.`)),
     h('div.card.lifted', {}, h('div.card-body', {},
       h('div.words', {}, ...words.map((w, i) => h('span', {}, h('i', {}, String(i + 1)), w))),
-      h('p.soft', {}, `Read them aloud on a call. All ${count(P.n)} people should hear the same six words. If one differs, stop.`),
+      h('div.aside', {}, h('span.soft', {}, 'Read them aloud on a call. If one word differs, stop.'), info('why-words', 'Why this step is yours')),
+      more('why-words', h('p', {}, `The modules prove they are genuine. They cannot prove whose they are. All ${count(P.n)} people should hear the same six words; that is how you check that the modules here are the ones you meant.`)),
       S.confirmed ? h('p.notice', {}, 'You confirmed. Waiting for the others.') : h('div.row', {},
         h('button.button', { disabled: !S.confirm, onclick: () => { S.confirmed = true; S.confirm?.(true); log('fingerprint confirmed'); draw(); } }, 'The words match'),
         h('button.button.exposed', { disabled: !S.confirm, onclick: () => { S.confirmed = true; S.confirm?.(false); draw(); } }, 'Stop the ceremony')))),
@@ -318,8 +348,7 @@ function E6() {
       h('div.pairs', {}, h('b', {}, 'PAIRS'), ...pairsText(p.tree).map((t) => h('span', {}, t))),
       partner ? h('p.soft', {}, `In round 1 you are paired with ${partner.leaf ? `seat ${partner.lo}` : `seats ${partner.lo} to ${partner.hi}`}.`) : null,
       h('div.row', {}, h('span.note', {}, 'MATCHED BY'), ...Array.from({ length: P.n }, (_, i) => i + 1).map((s) => h(`span.pill${confirms.has(s) ? '.sealed' : ''}`, {}, h('i'), String(s))))),
-    treeFigure(p.tree, { me: p.seat, state: (v) => (v.leaf ? 'sealed' : 'wait'), result: P.result.label }),
-    items([['Why this step is yours', `The modules prove they are genuine. They cannot prove whose they are. The six words are how you check that the ${count(P.n)} modules here are the ones you meant.`]]));
+    treeFigure(p.tree, { me: p.seat, state: (v) => (v.leaf ? 'sealed' : 'wait'), result: P.result.label }));
 }
 
 // E7 - Rounds
@@ -343,8 +372,10 @@ function E7() {
     h('div.page-head', {}, h('p.eyebrow', {}, 'Rounds'), h('h1', {}, head), h('p', {}, 'Keep this page open. Your module is doing its part.')),
     progress(S.info.node === 'result' ? R : Math.max(0, r - 1), R),
     treeFigure(p.tree, { me: p.seat, state: nodeState, result: P.result.label }),
-    h('div.log', {}, ...S.log.slice(-60).map((l) => h('div', {}, l))));
+    h('div.stack-s', {}, ...logAside(60)));
 }
+
+const logAside = (n) => aside('log', 'Log', 'What this page did, step by step', h('div.log', {}, ...S.log.slice(-n).map((l) => h('div', {}, l))));
 
 function progress(done, all) {
   const i = h('i');
@@ -355,30 +386,116 @@ function progress(done, all) {
 // E8 - Record
 function E8() {
   const rec = S.record ?? S.p.record, P = S.P;
-  if (!rec) return h('div.page-head', {}, h('p.eyebrow', {}, 'Record'), h('h1', {}, 'Removing the working keys…'));
+  // The key is sealed before the cleanup; the record screen waits for it, so what it says about the module is true.
+  if (!rec || S.p.state !== 'sealed') return h('div.page-head', {}, h('p.eyebrow', {}, 'Record'), h('h1', {}, 'The key is sealed. Deleting the ceremony keys…'), errorLine());
   const file = new Blob([JSON.stringify(rec, null, 1)], { type: 'application/json' });
-  const keys = [
-    [`KO session ${P.cid.slice(0, 8)}`, `${P.session}`, 'session key — kept'],
-    [`KO pq ${P.cid.slice(0, 8)}`, `${P.pq}`, 'post-quantum key — kept'],
-    ...(rec.deleted ?? []).map((k) => [`${k.slice(0, 16)}…`, P.session, 'working key — deleted']),
-    [P.result.label, P.result.type, 'the new key — derived, no ATT'],
+  const me = rec.seats[rec.chain.seat - 1];
+  const what = (kid) => (kid === me.sessionKid ? ['KO session', P.session, 'session key'] : kid === me.pqKid ? ['KO pq', P.pq, 'post-quantum key'] : [`${kid.slice(0, 16)}…`, P.session, 'working key']);
+  const host = new URL(S.hemUrl).host;
+  const deleted = rec.deleted ?? [];
+  const rows = [
+    [P.result.label, P.result.type, h('span.pill.sealed', {}, h('i'), 'the new key')],
+    ...deleted.map((k) => { const [n, t, w] = what(k); return [n, t, h('span.pill', {}, h('i'), `${w} · deleted`)]; }),
+    ...S.left.map((k) => [`${k.kid.slice(0, 16)}…`, '', h('span.pill.exposed', {}, h('i'), `${k.what} · still here`)]),
   ];
+  const trail = rec.chain.keys.map((k) => (k.of === 'session' ? 'session key' : k.of === 'result' ? P.result.label : `node ${k.of}`)).reverse().join(' ◄ ');
   return h('div.stack-l', {},
     h('div.page-head', {}, h('p.eyebrow', {}, 'Record'), h('h1', {}, `The same key is now sealed in ${count(P.n)} modules.`)),
-    h('div.card', {}, h('dl.status-grid', {},
-      h('div', {}, h('dt', {}, 'Key ID'), h('dd.kid', {}, rec.result.kid, ' ', copyButton(rec.result.kid))),
-      h('div', {}, h('dt', {}, 'Type'), h('dd', {}, P.result.type)), h('div', {}, h('dt', {}, 'Label'), h('dd', {}, P.result.label)),
-      h('div', {}, h('dt', {}, 'Made'), h('dd', {}, clock(rec.sealedAt))), h('div', {}, h('dt', {}, 'Rounds'), h('dd', {}, String(S.p.tree.h))),
-      h('div', {}, h('dt', {}, 'Attested by'), h('dd.safe', {}, `${rec.result.att.length} of ${P.n} modules`))),
-      h('p.status-note', {}, 'Each module has signed that it holds this key. No copy exists outside them.')),
-    h('div.card', {}, cardHead('IN YOUR MODULE', new URL(S.hemUrl).host), h('div.table-wrap', {}, h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Key'), h('th', {}, 'Type'), h('th', {}, 'What it is'))),
-      h('tbody', {}, keys.map(([a, b, c]) => h('tr', {}, h('td', {}, a), h('td.mono', {}, b), h('td', {}, c))))))),
-    h('p.note', {}, `TRAIL   ${rec.chain.keys.map((k) => (k.of === 'session' ? 'session key' : k.of === 'result' ? P.result.label : `node ${k.of}`)).reverse().join(' ◄ ')}   (each step is a KEY_DERIVE line in the module's signed log)`),
-    h('div.row', {}, h('a.button', { href: URL.createObjectURL(file), download: `ko1-${P.cid}.json` }, 'Download the ceremony record')),
-    items([['What this key is not', `It is a copy in each module, not a share. Any one of the ${count(P.n)} can use it alone, and it cannot be taken back from a module that is lost.`],
-      ['What the record proves', `${Count(P.n)} genuine modules signed the same key id over the same ceremony. It can be checked without this service.`],
-      ['Protection on firmware 1.3', 'Against this service and anyone outside the ceremony. Against the participants themselves only with firmware that closes DEV-536 and DEV-537 (protocol KO2).']]));
+    h('div.card', {},
+      h('dl.status-grid.cols-4', {},
+        h('div', {}, h('dt', {}, 'Key ID'), h('dd.kid', {}, rec.result.kid, ' ', copyButton(rec.result.kid))),
+        h('div', {}, h('dt', {}, 'Key'), h('dd', {}, `${P.result.type} · ${P.result.label}`)),
+        h('div', {}, h('dt', {}, 'Made'), h('dd', {}, clock(rec.sealedAt))),
+        h('div', {}, h('dt', {}, 'Attested by'), h('dd.safe', {}, `${rec.result.att.length} of ${P.n} modules`))),
+      h('div.line', {}, h('span.what', {}, 'Download the record and keep it with the key. Anyone can check it, without this service.'),
+        h('a.button', { href: URL.createObjectURL(file), download: `ko1-${P.cid}.json` }, 'Download record'),
+        h('button.button.plain', { onclick: () => { S.check = { rec }; S.back = 'record'; S.screen = 'check'; runCheck(); } }, 'Check it now')),
+      h('div.line', {},
+        h('span.what', {}, S.left.length
+          ? `${Count(S.left.length)} ceremony key${S.left.length > 1 ? 's are' : ' is'} still in ${host}.`
+          : `In ${host}: only the new key. ${Count(deleted.length)} ceremony keys were deleted.`),
+        S.left.length ? h('button.button.small.exposed', { onclick: removeLeft }, 'Delete them') : null,
+        info('keys', 'What was made and deleted in your module')),
+      S.open.has('keys') ? h('div.table-wrap', {}, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Key'), h('th', {}, 'Type'), h('th', {}, 'State'))),
+        h('tbody', {}, rows.map(([a, b, c]) => h('tr', {}, h('td', {}, a), h('td.mono', {}, b), h('td', {}, c)))))) : null,
+      h('div.line', {}, h('span.what', {}, 'How the key was made'), info('trail', 'The derivation chain, in the module\'s signed log')),
+      more('trail', h('p.mono.small', {}, trail), h('p', {}, 'Each step is a KEY_DERIVE line in the module\'s signed log. The line stays there after the keys are deleted.')),
+      h('div.line', {}, h('span.what', {}, 'Limits of this key'), info('limits', 'Copies, not shares; firmware 1.3')),
+      more('limits',
+        para('Copies, not shares.', `Any one of the ${count(P.n)} modules can use the key alone. It cannot be taken back from a module that is lost.`),
+        para('Firmware 1.3.', 'Protects against this service and anyone outside the ceremony. Against the participants themselves only with firmware that closes DEV-536 and DEV-537 (protocol KO2).'))),
+    errorLine());
+}
+
+// Check a record (/check): the record is read in this page and checked here; nothing is sent.
+const CHECK_INFO = {
+  params: 'TH0 is recomputed from the parameters. Type, label, number of seats and the accepted modules are read from them.',
+  seats: 'For each seat: the session key and the post-quantum key are attested by the same module, answer the join nonce of this ceremony, and were made in the module, not imported.',
+  devices: 'Each module\'s device certificate chains to the Encedo root, through the Custody CA (PPA) or the EPA Custody CA (EPA). The CA certificates are fetched once from attest.encedo.com; trust comes from the pinned root.',
+  roster: 'TH1 is recomputed from the seats and gives the six words. If they differ from the words read out during the ceremony, the roster was not the one you agreed to.',
+  tree: 'For every working key: one public key from all its members, each attested by that member\'s module (CURVE448, ECDH only, derived). TH2 is recomputed from them.',
+  result: 'One attestation per seat, each from that seat\'s module: the same key ID, type and label as in the parameters, derived in the module. For a key pair, the same public key in all.',
+  trail: 'The chain of the seat that saved the record: session key, working keys, the new key. Each step is a KEY_DERIVE line in that module\'s signed log.',
+};
+function Echeck() {
+  const c = S.check;
+  const r = c?.result;
+  const pick = (file) => { if (!file) return; file.text().then((t) => { try { S.check = { rec: JSON.parse(t), name: file.name }; runCheck(); } catch { S.check = { error: 'This file is not a ceremony record (not JSON).' }; draw(); } }); };
+  const input = h('input', { type: 'file', accept: '.json,application/json', id: 'ko-file', hidden: true, onchange: (e) => pick(e.target.files[0]) });
+  const drop = h('div.drop', { ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); } },
+    h('span.mono', {}, c?.name ?? (c?.rec ? `ko1-${c.rec.P?.cid ?? ''}.json` : 'Drop the ko1-….json file here')),
+    input, h('label.button.small.plain', { for: 'ko-file' }, c ? 'Choose another file' : 'Choose the file'));
+  const mark = (ok) => (ok === true ? h('span.ok', {}, '✓') : ok === false ? h('span.no', {}, '✗') : h('span.skip', {}, '–'));
+  const body = h('div.card-body', {},
+    h('div.stack-s', {}, h('p.eyebrow', {}, 'Check a record'), h('h1', {}, r ? (r.ok ? (c.rec.P.accept.trial ? `Valid trial: one key in ${count(c.rec.P.n)} playground modules.` : `Valid: one key in ${count(c.rec.P.n)} genuine modules.`) : 'This record does not hold up.') : c?.busy ? 'Checking…' : 'Is this key what the record says?')),
+    drop,
+    c?.error ? h('p.error', { role: 'alert' }, c.error) : null,
+    r?.words ? h('div.words.small', {}, ...r.words.map((w, i) => h('span', {}, h('i', {}, String(i + 1)), w))) : null,
+    r ? h('div.vchecks', {}, ...r.checks.flatMap((k) => [
+      h('div.vcheck', {}, mark(k.ok), h('span', {}, h('b', {}, k.title), h('span.sub', {}, k.sub)), info(`c-${k.id}`, k.ok === false ? 'What failed' : 'What was checked')),
+      more(`c-${k.id}`, ...k.problems.map((x) => h('p.error', {}, x)), ...k.notes.map((x) => h('p.muted', {}, x)), h('p', {}, CHECK_INFO[k.id] ?? ''))])) : null,
+    r?.ok ? moduleCheck() : null,
+    h('div.row', {}, S.back ? h('button.button.plain', { onclick: () => { S.screen = S.back; S.back = null; draw(); } }, 'Back to the record') : h('a.button.plain', { href: '/' }, 'Start page')));
+  return h('div.signin.wide', {}, brand(), h('div.card', {}, cardHead('CHECK A RECORD', 'nothing leaves this page'), body));
+}
+async function runCheck() {
+  const c = S.check;
+  c.busy = true; draw();
+  try { c.result = await verifyRecord(c.rec, { Attest, attest: attestSvc, entropyToMnemonic }); } catch (e) { c.error = `The record could not be read: ${e.message}`; }
+  c.busy = false; draw();
+}
+
+/** Optional: a fresh attestation of the key from the person's own module. */
+function moduleCheck() {
+  const c = S.check, m = c.module ?? {};
+  const url = h('input.mono', { id: 'ko-check-url', value: S.hemUrl, spellcheck: 'false' });
+  return h('div.stack-s', {},
+    h('div.aside', {}, h('span', {}, 'Is the key still in my module?'), info('mod', 'A fresh attestation from your module')),
+    more('mod', h('p', {}, 'Your module attests the key ID now. The answer must come from one of the modules in the record, with the same type and label. This needs a sign-in to the module.')),
+    m.line ? h(m.ok ? 'p.notice' : 'p.error', {}, m.line) : h('form.row', { onsubmit: (e) => { e.preventDefault(); checkModule(url.value.trim()); } },
+      h('div.field.grow', {}, url), h('button.button.plain', { type: 'submit', disabled: m.busy }, m.busy ? 'Asking the module…' : 'Check against my module')));
+}
+async function checkModule(url) {
+  const c = S.check, rec = c.rec, kid = rec.result.kid.toLowerCase();
+  c.module = { busy: true }; draw();
+  try {
+    if (!/^https:\/\//.test(url)) throw new Error('The address starts with https://.');
+    S.hemUrl = url; save('ko.module', url); S.hem = new HEM(url);
+    const token = await authorize([`keymgmt:use:${kid}`], 'Check that the module holds the ceremony key');
+    const nonce = K.random(32), aud = 'ko1-check';
+    const jwt = await S.hem.attest(token, { nonce, aud, kid });
+    const v = await Attest.verify(jwt, { aud, nonce, kid });
+    const k = v.claims?.key ?? {};
+    const seat = rec.seats.find((e) => e.skid === v.skid);
+    if (!v.ok) throw new Error(`The module's answer did not verify (${v.failed.join(', ')}).`);
+    if (!seat) throw new Error('This module is not one of the modules in the record.');
+    if (k.type !== rec.P.result.type || (k.label !== undefined && k.label !== rec.P.result.label)) throw new Error('The module holds a key with this ID, but of another type or label.');
+    c.module = { ok: true, line: `✓ ${new URL(url).host} holds the key (seat ${seat.seat}${K.TEST_SKIDS.includes(v.skid) ? ', playground' : ''}).` };
+  } catch (e) {
+    c.module = { ok: false, line: e?.code === 'network' || e?.code === 'timeout' ? 'The module did not answer.' : /not.?found|404|no such key/i.test(e.message) ? 'This module does not hold the key.' : e.message };
+  }
+  draw();
 }
 
 // E9 - Stopped
@@ -393,7 +510,7 @@ function E9() {
       h('div.card-foot', {}, h('span', {}, 'They are labelled KO … in the module.'), h('button.button.small.exposed', { onclick: removeLeft }, 'Remove what was left'))) : null,
     errorLine(),
     h('div.row', {}, h('a.button', { href: '/' }, 'Open a new ceremony')),
-    h('div.log', {}, ...S.log.slice(-40).map((l) => h('div', {}, l))));
+    h('div.stack-s', {}, ...logAside(40)));
 }
 async function removeLeft() {
   S.err = null;
@@ -412,6 +529,7 @@ function Ebroken() { return h('div.signin', {}, brand(), h('div.card', {}, h('di
 (async () => {
   S.board = new HttpBoard(location.origin);
   try { S.cfg = await S.board.config(); } catch (e) { S.err = e.message; S.screen = 'broken'; return draw(); }
+  if (location.pathname === '/check') { S.screen = 'check'; return draw(); }
   if (/^\/c\/[0-9a-f]{32}$/.test(location.pathname)) {
     S.role = 'participant'; S.screen = 'invite'; draw();
     if (!location.hash) { S.err = 'This link is incomplete. Ask for it again and copy all of it.'; return draw(); }

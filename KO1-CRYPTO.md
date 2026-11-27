@@ -162,7 +162,7 @@ Each module attests `KID(K)` (nonce = confirm nonce, `include_metadata`) and pos
 - `derived = true`;
 - for an asymmetric result, the same `pubkey.primary` in all N.
 
-**Phase 6: cleanup and record.** The working keys are deleted. Session and PQ keys stay. The record keeps `P`, `TH0..TH2`, the seats with their attestations and certificates, the node pubs with their attestations, the N result attestations, and this seat's key chain. Anyone can check the record without the service.
+**Phase 6: cleanup and record.** Every key the ceremony made except `K` is deleted: the working keys, the session key and the PQ key (one `keymgmt:del` token). Kept, the session key would let a participant derive the chain again with `ECDH_RAW` long after the ceremony (9.1), and the PQ key would open the `S_i` sealed to it. The trail does not need them: their attestations are in the record and each `KEY_DERIVE` stays in the module's signed log. The record keeps `P`, `TH0..TH2`, the seats with their attestations and certificates, the node pubs with their attestations, the N result attestations, and this seat's key chain. Anyone can check the record without the service: `core/verify.mjs`, used by the page (`/check`) and by `node verify.mjs <record>`.
 
 Any failed check, mismatch, decline or timeout stops the ceremony for everyone: an `abort` message, and the page lists what was left in the module.
 

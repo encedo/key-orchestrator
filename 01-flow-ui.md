@@ -93,7 +93,7 @@ weryfikacja łańcucha.
 | Nagłówek | „Nothing is made until every module has answered." |
 | Formularz | **Modules** — liczba 2..16 (domyślnie 3). **Resulting key** — typ (`AES256`, `SHA2-256`, `SECP256R1`, `ED25519`, …) i, gdzie dotyczy, użycie (`ECDH` / `ExDSA`). **Label** — 1..64 znaków ASCII. **Description** — do 128 B, pokazane jako base64, licznik `0 / 128`. **Session key** — `CURVE448` (domyślnie) / `SECP521R1`. **Accept** — `PPA only` (domyślnie) / `PPA and EPA`. **Open for** — 1 h … 12 h |
 | Akcja | `Make the session key and open the ceremony` |
-| Koszt | *What stays in your module* — a session key (kept), up to ⌈log₂ N⌉ − 1 working keys (removable), the new key. *What the others will see* — your module's serial, firmware and how you signed in. |
+| Koszt | *What stays in your module* — only the new key; the session, post-quantum and working keys are deleted at the end. *What the others will see* — your module's attestation: firmware, assurance, how you signed in. Oba pod (?) |
 
 Ostrzeżenia zależne od wyboru, w miejscu wyboru: typ HMAC — „A module can hand out bytes derived
 from this key."; tryb `ECDH_RAW` klucza wynikowego — rdzawa linia „Every module will be able to take
@@ -203,23 +203,17 @@ The same key is now sealed in five modules.
 └──────────────────────────────┴───────────────┴─────────────────┘
  Each module has signed that it holds this key. No copy exists outside them.
 
- IN YOUR MODULE
- KEY                       TYPE                      WHAT IT IS                 
- KO session 9f2c…          ATT,PKEY,ECDH,CURVE448    session key — kept
- KO node 9f2c… (1,2)       PKEY,ECDH,CURVE448        working key — not needed
- KO node 9f2c… (1..4)      PKEY,ECDH,CURVE448        working key — not needed
- Backup KEK                AES256                    the new key — derived, no ATT
-
- TRAIL   Backup KEK ◄ node (1..4) ◄ node (1,2) ◄ session key      (in the module's signed log)
-
- [ Download the ceremony record ]   [ Remove the working keys ]
+ Download the record and keep it with the key.      [ Download record ] [ Check it now ]
+ In my.ence.do: only the new key. Four ceremony keys were deleted.          (?)
+ How the key was made                                                       (?)
+ Limits of this key                                                         (?)
 ```
 
 - KID pokazany w całości, z przyciskiem kopiowania.
-- `Remove the working keys` prosi o osobny, krótki token `keymgmt:del` i mówi to przed kliknięciem.
-- Koszt (`.item`): *What this key is not* — „It is a copy in each module, not a share. Any one of the
-  five can use it alone, and it cannot be taken back from a module that is lost."
-  *What the record proves* — „Five genuine modules signed the same key id over the same ceremony."
+- Ekran pojawia się po sprzątaniu (jeden token `keymgmt:del`, zawsze z oknem logowania). Gdy
+  sprzątanie się nie uda, linia mówi, ile kluczy zostało, z przyciskiem `Delete them`.
+- Pod (?): tabela kluczy (nowy + usunięte), TRAIL, ograniczenia (kopie, nie udziały; FW 1.3).
+- `Check it now` otwiera ekran sprawdzenia zapisu (`/check`) z tym zapisem.
 
 ### E9 — Zatrzymano
 

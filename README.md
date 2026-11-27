@@ -29,7 +29,8 @@ Lokalnie:
 KO_TRIAL=on KO_ORIGIN=http://127.0.0.1:8090 node server/server.mjs      # strona: http://127.0.0.1:8090/
 node --test core/ko1.test.mjs                                          # rdzeń
 node trial/05-ceremony.mjs 5 AES256                                    # ceremonia bez przeglądarki, 5 instancji
-node trial/08-browser.mjs 3                                            # ceremonia przez stronę, headless Chrome
+node trial/08-browser.mjs 3                                            # ceremonia przez stronę, headless Chrome (CHROME=… ścieżka)
+node verify.mjs ko1-<cid>.json [--offline]                             # sprawdzenie zapisu ceremonii bez serwisu (też na stronie: /check)
 ```
 
 Na serwerze attest.encedo.com: `deploy/deploy.sh` (nginx + kontener na `127.0.0.1:8091`; 8090 na tym hoście zajmuje hem-playground), po DNS i certyfikacie
@@ -95,7 +96,7 @@ Propozycja: twardy limit 16, domyślnie 3–8.
 | D2 | Ślad na rodzica: bezpośrednim rodzicem klucza wynikowego bywa klucz roboczy (łańcuch do ⌈log₂ N⌉ wpisów `KEY_DERIVE`) | Przyjęte — firmware nie daje dziś jednego wpisu; pełny łańcuch w zapisie ceremonii i w logu |
 | D3 | Dopuszczone moduły | PPA i EPA; playground próbnie. Wybiera inicjator |
 | D4 | Potwierdzenie końcowe atestacją klucza wynikowego | Tak — atestować wszystko, co się da |
-| D5 | Klucze robocze po ceremonii | Usuwać: ślad zostaje w logu modułu i w zapisie ceremonii z atestacjami. Do rozważenia przy budowie: `keymgmt:del` nie jest ograniczony do jednego klucza |
+| D5 | Klucze ceremonii po ceremonii | Usuwać wszystkie poza K: robocze, sesji i PQ (decyzja 2026-11-27). Ślad zostaje w logu modułu i w zapisie ceremonii z atestacjami. `keymgmt:del` nie jest ograniczony do jednego klucza |
 | D6 | Tablica | Zaszyfrowana; serwis to tylko skrzynka kontaktowa |
 | D7 | Gdzie żyje klient | Strona; potem ewentualnie kopia w IPFS z CID zapisanym na stałe w Managerze |
 | D8 | Limit uczestników | 16 (dużo, ale zostaje) |

@@ -100,7 +100,7 @@ Punkty 4 i 5 są najsłabsze i wracają niżej.
 | ID | Zagrożenie | P / S | Zabezpieczenie w propozycji | Co zostaje |
 |---|---|---|---|---|
 | R26 | Resztki po nieudanej ceremonii; pełny magazyn kluczy w trakcie | Ś / N | Etykiety `KO …`, ekran E9, sprzątanie za zgodą | — |
-| R27 | Klucze robocze zostawione po udanej ceremonii: da się z nich wyprowadzać inne klucze z tego samego sekretu grupy (nie K) | Ś / N | Zalecane usunięcie | — |
+| R27 | Klucze ceremonii zostawione po udanej ceremonii: z kluczy roboczych da się wyprowadzać inne klucze z tego samego sekretu grupy, z klucza sesji cały łańcuch jeszcze raz (R1 po czasie), z klucza PQ udziały `S_i` | Ś / N | Usuwane wszystkie poza K, jednym tokenem `keymgmt:del` po zapieczętowaniu | Odmowa usunięcia: strona pokazuje, co zostało |
 | R28 | Scope `keymgmt:del` do sprzątania pozwala stronie usunąć dowolny klucz | N / W | Osobny token, zawsze z oknem logowania (także przy zapamiętanym haśle), które mówi wprost „any key of the module"; usuwane są tylko KID tej ceremonii | Do decyzji |
 | R29 | **K to kopia, nie udział.** Przejęcie logowania do jednego modułu = pełne użycie K; z utraconego modułu K nie da się wycofać | Ś / W | Powiedziane w interfejsie (E1, E5, E8) | Cecha mechanizmu, nie błąd |
 | R30 | Typ wynikowy osłabia klucz (`ECDH_RAW`; klucz HMAC, z którego moduł wydaje bajty przez `crypto/kdf`) | N / Ś | Ostrzeżenie przy wyborze; typ w parametrach widzą wszyscy | Decyzja grupy |
