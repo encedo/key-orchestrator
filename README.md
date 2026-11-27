@@ -32,7 +32,7 @@ node trial/05-ceremony.mjs 5 AES256                                    # ceremon
 node trial/08-browser.mjs 3                                            # ceremonia przez stronę, headless Chrome
 ```
 
-Na serwerze attest.encedo.com: `deploy/deploy.sh` (nginx + kontener na `127.0.0.1:8090`), po DNS i certyfikacie
+Na serwerze attest.encedo.com: `deploy/deploy.sh` (nginx + kontener na `127.0.0.1:8091`; 8090 na tym hoście zajmuje hem-playground), po DNS i certyfikacie
 dla `orchestrator.encedo.com`. Zmienne: `KO_ORIGIN`, `KO_TRIAL` (`on` dopuszcza ceremonie próbne na playground),
 `KO_GATE`, `KO_ATTEST`, `KO_MAX_SEATS` — opis na początku [server/server.mjs](server/server.mjs).
 Podstawa: `encedo_firmware/docs/HEM_API_reference_1.3.x.md` (FW 1.3.x), `encedo-manager/design/STYLE.md`,

@@ -15,7 +15,7 @@ set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 IMAGE=hem-keys-orchestrator
 NAME=orchestrator
-PORT=127.0.0.1:8090
+PORT=127.0.0.1:${KO_PUBLISH_PORT:-8091}
 ORIGIN=${KO_ORIGIN:-https://orchestrator.encedo.com}
 TRIAL=${KO_TRIAL:-on}
 
@@ -25,8 +25,13 @@ deploy_nginx() {
     N=/etc/nginx
     BK=/root/nginx-backup-$(date +%Y%m%d-%H%M%S)
     mkdir -p "$BK"
-    for f in sites-available/orchestrator.encedo.com conf.d/orchestrator-limits.conf snippets/orchestrator-proxy.conf; do
-        [ -f "$N/$f" ] && cp -p "$N/$f" "$BK/$(echo "$f" | tr / _)"
+    NEW=""    # files that did not exist before: removed again if the test fails
+    for f in sites-available/orchestrator.encedo.com conf.d/orchestrator-limits.conf snippets/orchestrator-proxy.conf sites-enabled/orchestrator.encedo.com; do
+        if [ -e "$N/$f" ]; then
+            [ -L "$N/$f" ] || cp -p "$N/$f" "$BK/$(echo "$f" | tr / _)"
+        else
+            NEW="$NEW $N/$f"
+        fi
     done
     install -m 644 "$REPO/deploy/nginx/orchestrator.encedo.com.conf" "$N/sites-available/orchestrator.encedo.com"
     install -m 644 "$REPO/deploy/nginx/orchestrator-limits.conf"     "$N/conf.d/orchestrator-limits.conf"
@@ -38,6 +43,7 @@ deploy_nginx() {
     else
         nginx -t || true
         for b in "$BK"/*; do [ -f "$b" ] && cp -p "$b" "$N/$(basename "$b" | tr _ /)"; done
+        [ -n "$NEW" ] && rm -f $NEW
         log "nginx: test failed, previous configs restored"; exit 1
     fi
 }
