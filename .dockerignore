@@ -1,0 +1,7 @@
+*
+!build.sh
+!server/
+!core/
+!app/
+!vendor/
+core/*.test.mjs

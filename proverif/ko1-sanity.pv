@@ -1,0 +1,13 @@
+(* ko1-sanity.pv - the ceremony completes: every seat can accept (reachability).
+   All three seats honest, FW 1.3 (KO1 as shipped). Each query must be FALSE:
+   "not event(Accept)" fails because Accept is reachable. Without this, every
+   "true" below could come from a model in which nobody ever accepts. *)
+query t: bitstring, k: bitstring; event(Accept(s1, t, k)).
+query t: bitstring, k: bitstring; event(Accept(s2, t, k)).
+query t: bitstring, k: bitstring; event(Accept(s3, t, k)).
+
+not attacker(pqs1).
+not attacker(pqs2).
+not attacker(pqs3).
+
+process Ceremony(true, true, true, false, false, true, true, false)

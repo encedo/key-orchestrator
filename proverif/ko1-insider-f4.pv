@@ -1,0 +1,8 @@
+(* ko1-insider-f4.pv - the same seat 1 against FW 1.4 with DEV-537 (RAW in the HKDF
+   info). A RAW twin of w12 is another key. K stays in the modules: both TRUE.
+   The PQ round is off: a participant learns S anyway (hpke/open gives the share to
+   the host), so it adds nothing against one, and the trace is much shorter. *)
+query attacker(sec2).
+query attacker(sec3).
+
+process Ceremony(false, true, true, false, true, true, false, false)

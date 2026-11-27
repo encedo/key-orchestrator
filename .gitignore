@@ -1,0 +1,9 @@
+# build output (./build.sh)
+dist/
+node_modules/
+# headless Chrome profiles left by the trials
+.chrome-*/
+# the video before the remux; trial/video/ceremony-n5.mp4 is the one to watch
+*.rec.mp4
+.DS_Store
+*.log

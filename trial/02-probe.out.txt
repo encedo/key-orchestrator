@@ -1,0 +1,44 @@
+
+== https://orch-key1.playground.ence.do  fwv=Encedo nGINE FW v1.3.2-sim  hwv=PPA rev 2.2
+  session kid=b3985ba2ab2dff8b8668f42227260a7a flags=ATT,PKEY,ECDH pub=56 B
+  mlkem   kid=9564c1130b38851c6463d96188fb6164 flags=ATT,PKEY,PQC,HPKE pub=1184 B
+  [session] local ok=true failed=-  remote={"status":"valid","expired":false,"assurance":"soft"}
+    skid=630f25cf431840efb3b5d437e358e61878ade0b8
+    device={"hwv":"PPA rev 2.2","fwv":"Encedo nGINE FW v1.3.2-sim","blv":"Encedo Secure Bootloader v2.0.2","assurance":"hard","cc_mode":0,"policy":[]}
+    key={"kid":"b3985ba2ab2dff8b8668f42227260a7a","type":"CURVE448","modes":["ECDH"],"properties":{"privatekey":true,"derived":false},"label":"KO session probe-mwxnmp78"}
+    auth={"v":1,"iat":1795703721,"age":1,"mth":"pwd","tts":false}
+  [mlkem] local ok=true failed=-  remote={"status":"valid","expired":false,"assurance":"soft"}
+    skid=630f25cf431840efb3b5d437e358e61878ade0b8
+    device={"hwv":"PPA rev 2.2","fwv":"Encedo nGINE FW v1.3.2-sim","blv":"Encedo Secure Bootloader v2.0.2","assurance":"hard","cc_mode":0,"policy":[]}
+    key={"kid":"9564c1130b38851c6463d96188fb6164","type":"MLKEM768","modes":["HPKE","MLKEM"],"properties":{"privatekey":true,"derived":false},"label":"KO pq probe-mwxnmp78"}
+    auth={"v":1,"iat":1795703721,"age":2,"mth":"pwd","tts":false}
+
+== https://orch-key2.playground.ence.do  fwv=Encedo nGINE FW v1.3.2-sim  hwv=PPA rev 2.2
+  session kid=5926f193a46170ca1c9defceaf3a19f6 flags=ATT,PKEY,ECDH pub=56 B
+  mlkem   kid=2b746cacf512d8cb8c9dc20eec81001b flags=ATT,PKEY,PQC,HPKE pub=1184 B
+  [session] local ok=true failed=-  remote={"status":"valid","expired":false,"assurance":"soft"}
+    skid=630f25cf431840efb3b5d437e358e61878ade0b8
+    device={"hwv":"PPA rev 2.2","fwv":"Encedo nGINE FW v1.3.2-sim","blv":"Encedo Secure Bootloader v2.0.2","assurance":"hard","cc_mode":0,"policy":[]}
+    key={"kid":"5926f193a46170ca1c9defceaf3a19f6","type":"CURVE448","modes":["ECDH"],"properties":{"privatekey":true,"derived":false},"label":"KO session probe-mwxnmp78"}
+    auth={"v":1,"iat":1795703724,"age":1,"mth":"pwd","tts":false}
+  [mlkem] local ok=true failed=-  remote={"status":"valid","expired":false,"assurance":"soft"}
+    skid=630f25cf431840efb3b5d437e358e61878ade0b8
+    device={"hwv":"PPA rev 2.2","fwv":"Encedo nGINE FW v1.3.2-sim","blv":"Encedo Secure Bootloader v2.0.2","assurance":"hard","cc_mode":0,"policy":[]}
+    key={"kid":"2b746cacf512d8cb8c9dc20eec81001b","type":"MLKEM768","modes":["HPKE","MLKEM"],"properties":{"privatekey":true,"derived":false},"label":"KO pq probe-mwxnmp78"}
+    auth={"v":1,"iat":1795703724,"age":2,"mth":"pwd","tts":false}
+
+== derive CURVE448 from the pair
+  A kid=e612a65ded19d64bea279673b6fb7429 flags=PKEY,ECDH
+  B kid=e612a65ded19d64bea279673b6fb7429 flags=PKEY,ECDH
+  same kid: true   same pubkey: true
+  [node A] local ok=true failed=-  remote={"status":"valid","expired":false,"assurance":"soft"}
+    skid=630f25cf431840efb3b5d437e358e61878ade0b8
+    device={"hwv":"PPA rev 2.2","fwv":"Encedo nGINE FW v1.3.2-sim","blv":"Encedo Secure Bootloader v2.0.2","assurance":"hard","cc_mode":0,"policy":[]}
+    key={"kid":"e612a65ded19d64bea279673b6fb7429","type":"CURVE448","modes":["ECDH"],"properties":{"privatekey":true,"derived":true},"label":"KO node probe-mwxnmp78 1"}
+    auth={"v":1,"iat":1795703726,"age":1,"mth":"pwd","tts":false}
+
+== HPKE MLKEM768 A -> B
+  suite=0041-0001-0002 kem=MLKEM768 kdf=HKDF-SHA256 aead=AES256-GCM enc=1088 B ct=48 B
+  opened equals sent: true
+
+keys left in the modules carry the label tag probe-mwxnmp78

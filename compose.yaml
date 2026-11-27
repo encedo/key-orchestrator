@@ -1,0 +1,20 @@
+# docker compose up -d --build     (from this directory)
+# The container listens on loopback only; the front (nginx on the host) terminates TLS.
+services:
+  orchestrator:
+    build: .
+    image: hem-keys-orchestrator:local
+    container_name: orchestrator
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      KO_ORIGIN: https://orchestrator.encedo.com
+      KO_ATTEST: https://attest.encedo.com
+      KO_GATE: "on"
+      KO_TRIAL: "on"          # trial ceremonies on playground modules; "off" once the PPA tests are done
+      KO_MAX_SEATS: "16"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m

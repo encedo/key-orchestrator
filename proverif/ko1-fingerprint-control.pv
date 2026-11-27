@@ -1,0 +1,10 @@
+(* ko1-fingerprint-control.pv - NEGATIVE CONTROL for the fingerprint: all people
+   honest, FW 1.4 with DEV-537, but nobody compares the words. The service shows
+   seat 1 a roster in which the attacker's module M4 sits in place of a real seat;
+   seat 1 builds the tree with M4 and accepts a K the others never sealed. The
+   agreement query MUST be FALSE; ko1-outsider.pv shows it TRUE with the comparison.
+   The PQ round and the DEV-536 check are off: neither has a part in agreement, and
+   the search ends in minutes instead of hours. *)
+query x: bitstring, t: bitstring, k: bitstring; event(Accept(x, t, k)) ==> event(Sealed(s2, t, k)).
+
+process Ceremony(true, true, true, false, true, false, false, false)

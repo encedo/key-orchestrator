@@ -1,0 +1,12 @@
+(* ko1-pair-f1.pv - the same pair against FW 1.4 with DEV-536 and DEV-537: the node
+   attestation carries the operation (parent, peer, salt) and seat 3 checks it
+   against the attested session keys and its own salt. TRUE.
+   The PQ round is off: a participant learns S anyway (hpke/open gives the share to
+   the host), so it adds nothing against one, and the trace is much shorter.
+   Narrowed so the search ends sooner: no M4. The attacker holds two modules already
+   and a third adds nothing. Derive chains keep depth two: the attack of ko1-pair
+   needs it, and only then does TRUE here say that the DEV-536 check stops it.
+*)
+query attacker(sec3).
+
+process CeremonyM(false, true, false, false, true, true, true, true, false, false)

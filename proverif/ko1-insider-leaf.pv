@@ -1,0 +1,10 @@
+(* ko1-insider-leaf.pv - FW 1.3, the attacker holds seat 3, whose leaf hangs right
+   under the root: its only key in the tree is a created one, which cannot be made
+   again with RAW. Without a working key on its path DEV-537 gives it nothing:
+   both TRUE (this is also why N = 2 is safe on FW 1.3).
+   The PQ round is off: a participant learns S anyway (hpke/open gives the share to
+   the host), so it adds nothing against one, and the trace is much shorter. *)
+query attacker(sec1).
+query attacker(sec2).
+
+process Ceremony(true, true, false, false, false, true, false, false)

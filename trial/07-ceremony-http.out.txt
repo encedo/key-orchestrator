@@ -1,0 +1,11 @@
+== KO1 over HTTP http://127.0.0.1:57800, n=3
+  seat without an attestation: HTTP 403 gate: no attestation
+  3.3s [1] seated {"seat":1}
+  6.4s [2] seated {"seat":2}
+  9.5s [3] seated {"seat":3}
+  13.2s [3] sealed {"kid":"93098efd45bbc1285be65191334d1b4c"}
+  14.3s [1] sealed {"kid":"93098efd45bbc1285be65191334d1b4c"}
+  14.3s [2] sealed {"kid":"93098efd45bbc1285be65191334d1b4c"}
+
+result kid 93098efd45bbc1285be65191334d1b4c, same in all: true, pubkey ytVQBP3TsmZuYeu65S1K7IiuwbuEA4wT9CD7vfga7wk=
+server saw: {"n":3,"seated":3,"records":18,"expires":1795748174}

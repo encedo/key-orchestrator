@@ -1,0 +1,11 @@
+(* ko1-insider.pv - DEV-537 on FW 1.3. Seat 1 is the attacker's (a participant whose
+   path has a working key); seats 2 and 3 are honest. The attacker re-derives w12
+   with ECDH_RAW - the same key, now with raw ECDH - and computes K outside every
+   module. Both queries MUST be FALSE (the attack is found).
+   The PQ round is off: a participant learns S anyway (hpke/open gives the share to
+   the host), so it adds nothing against one, and the trace is much shorter. *)
+query attacker(sec2).
+query attacker(sec3).
+
+(* M4 is left out: the attack needs no foreign module. *)
+process CeremonyM(false, true, false, true, true, false, false, true, false, false)

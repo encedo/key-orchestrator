@@ -1,0 +1,16 @@
+(* ko1-outsider.pv - all three people honest, FW 1.3 (KO1 as shipped). The attacker
+   is the network and the service (it writes the board) and holds M4, a genuine
+   module seated nowhere. K stays secret, and a seat accepts only a K that every
+   other seat sealed in the same transcript. *)
+query attacker(sec1).
+query attacker(sec2).
+query attacker(sec3).
+query x: bitstring, t: bitstring, k: bitstring; event(Accept(x, t, k)) ==> event(Sealed(s1, t, k)).
+query x: bitstring, t: bitstring, k: bitstring; event(Accept(x, t, k)) ==> event(Sealed(s2, t, k)).
+query x: bitstring, t: bitstring, k: bitstring; event(Accept(x, t, k)) ==> event(Sealed(s3, t, k)).
+
+not attacker(pqs1).
+not attacker(pqs2).
+not attacker(pqs3).
+
+process Ceremony(true, true, true, false, false, true, true, false)

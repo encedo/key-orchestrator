@@ -1,0 +1,51 @@
+== KO1 n=5 result=AES256 cid=0fc29d3f670ff72ee219983d0b669d6e
+  0.0s [1] creating 
+  2.8s [1] seated {"seat":1}
+  link https://orchestrator.encedo.com/c/0fc29d3f670ff72ee219983d0b669d6e#…
+  2.8s [2] creating 
+  5.5s [2] seated {"seat":2}
+  5.6s [3] creating 
+  8.2s [3] seated {"seat":3}
+  8.2s [4] creating 
+  10.8s [4] seated {"seat":4}
+  10.8s [5] creating 
+  13.5s [5] seated {"seat":5}
+  13.7s [4] confirming {"words":["into","bronze","jaguar","tired","hamster","doctor"],"seats":[{"seat":1,"skid":"630f25cf431840efb3b5d437e358e61878ade0b8","assurance":"soft","warn":["
+  [4] fingerprint: into bronze jaguar tired hamster doctor
+  13.7s [1] confirming {"words":["into","bronze","jaguar","tired","hamster","doctor"],"seats":[{"seat":1,"skid":"630f25cf431840efb3b5d437e358e61878ade0b8","assurance":"soft","warn":["
+  [1] fingerprint: into bronze jaguar tired hamster doctor
+  13.7s [2] confirming {"words":["into","bronze","jaguar","tired","hamster","doctor"],"seats":[{"seat":1,"skid":"630f25cf431840efb3b5d437e358e61878ade0b8","assurance":"soft","warn":["
+  [2] fingerprint: into bronze jaguar tired hamster doctor
+  13.7s [5] confirming {"words":["into","bronze","jaguar","tired","hamster","doctor"],"seats":[{"seat":1,"skid":"630f25cf431840efb3b5d437e358e61878ade0b8","assurance":"soft","warn":["
+  [5] fingerprint: into bronze jaguar tired hamster doctor
+  13.8s [3] confirming {"words":["into","bronze","jaguar","tired","hamster","doctor"],"seats":[{"seat":1,"skid":"630f25cf431840efb3b5d437e358e61878ade0b8","assurance":"soft","warn":["
+  [3] fingerprint: into bronze jaguar tired hamster doctor
+  13.8s [3] running {"round":0}
+  14.7s [4] running {"round":0}
+  14.7s [1] running {"round":0}
+  14.7s [2] running {"round":0}
+  14.7s [5] running {"round":0}
+  16.2s [2] running {"round":1,"node":"1-2"}
+  16.2s [1] running {"round":1,"node":"1-2"}
+  16.3s [3] running {"round":1,"node":"3-4"}
+  17.2s [4] running {"round":1,"node":"3-4"}
+  18.4s [4] running {"round":2,"node":"1-4"}
+  18.5s [3] running {"round":2,"node":"1-4"}
+  18.6s [2] running {"round":2,"node":"1-4"}
+  18.7s [1] running {"round":2,"node":"1-4"}
+  19.9s [1] running {"round":3,"node":"result"}
+  20.2s [5] running {"round":1,"node":"result"}
+  20.7s [4] running {"round":3,"node":"result"}
+  20.8s [3] running {"round":3,"node":"result"}
+  20.8s [2] running {"round":3,"node":"result"}
+  22.5s [5] sealed {"kid":"8b9feb2943fd73d74773d98d913fb7d6"}
+  23.3s [2] sealed {"kid":"8b9feb2943fd73d74773d98d913fb7d6"}
+  23.3s [1] sealed {"kid":"8b9feb2943fd73d74773d98d913fb7d6"}
+  24.2s [4] sealed {"kid":"8b9feb2943fd73d74773d98d913fb7d6"}
+  24.2s [3] sealed {"kid":"8b9feb2943fd73d74773d98d913fb7d6"}
+
+result kid: 8b9feb2943fd73d74773d98d913fb7d6   same in all 5: true
+fingerprint the same everywhere: true
+chains: seat 1: session > 1-2 > 1-4 > result | seat 2: session > 1-2 > 1-4 > result | seat 3: session > 3-4 > 1-4 > result | seat 4: session > 3-4 > 1-4 > result | seat 5: session > result
+logins per participant: 6, 6, 6, 6, 3   time 24.2s
+record: trial/records/0fc29d3f670ff72ee219983d0b669d6e.json

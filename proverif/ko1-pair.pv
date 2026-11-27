@@ -1,0 +1,11 @@
+(* ko1-pair.pv - DEV-536. Seats 1 and 2, the two members of node 1-2, are the
+   attacker's; FW 1.4 with DEV-537 fixed, without DEV-536. Both modules derive a
+   key from w12 and a point x*G the attacker chose, attest it (derived, ECDH, not
+   raw - every check passes) and announce it as w12. Its private key is computable
+   outside: ECDH(w12, x*G) = x * pub(w12). Seat 3 derives K from it: FALSE.
+   The PQ round is off: a participant learns S anyway (hpke/open gives the share to
+   the host), so it adds nothing against one, and the trace is much shorter. *)
+query attacker(sec3).
+
+(* M4 is left out: the attack needs no foreign module. *)
+process CeremonyM(false, true, false, false, true, false, true, true, false, false)

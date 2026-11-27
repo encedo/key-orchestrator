@@ -1,0 +1,13 @@
+(* ko1-pq.pv - "record now, break X448 later": all seats honest, FW 1.3. After the
+   ceremony (phase 1) the attacker learns every X448 private key of the tree - the
+   session keys and w12 - as a quantum computer applied to the record would give it.
+   The ML-KEM keys stay secret. K rests on S alone here: TRUE. *)
+query attacker(sec1) phase 1.
+query attacker(sec2) phase 1.
+query attacker(sec3) phase 1.
+
+not attacker(pqs1).
+not attacker(pqs2).
+not attacker(pqs3).
+
+process Ceremony(true, true, true, false, false, true, true, true)

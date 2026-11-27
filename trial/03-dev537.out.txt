@@ -1,0 +1,9 @@
+session keys: 07eb797337211abb9b18d64b2f3c4583 4298dd764de103a4fb66e2087e17102b 01e746882d18a4957dc1c58f7267eaaf  flags ATT,PKEY,ECDH
+w12: module1 39d78c614bc9cde3d5b988deaeb8f072 PKEY,ECDH   module2 39d78c614bc9cde3d5b988deaeb8f072 PKEY,ECDH   same=true
+raw ecdh on w12: http_403 (expected 403)
+result in module 2: 5b619b2a5a3500a6a473d2a179da6349 
+w12 again with ECDH_RAW: 39d78c614bc9cde3d5b988deaeb8f072 PKEY,ECDH,ECDH_RAW   same KID as before=true   same pubkey=true
+raw ecdh on the re-derived w12: 56 B
+KID computed outside: 5b619b2a5a3500a6a473d2a179da6349   equals module 2 result: true
+
+DEV-537 CONFIRMED on https://orch-key1.playground.ence.do (d537-mwxo0mcz)

@@ -1,0 +1,6 @@
+w12 f7eddece41e3f2a8c4dfe1ee3a2b1df7 = f7eddece41e3f2a8c4dfe1ee3a2b1df7: true
+result from x*G: module1 6f259205ad5df3b1bb45e809324af701  module2 6f259205ad5df3b1bb45e809324af701  same=true
+attestation ok=true key={"type":"AES256","modes":["AES"],"properties":{"derived":true}}
+KID computed outside: 6f259205ad5df3b1bb45e809324af701  equals: true
+
+DEV-536 case CONFIRMED (d536-mwxo1n8l)

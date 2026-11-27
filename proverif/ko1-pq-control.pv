@@ -1,0 +1,13 @@
+(* ko1-pq-control.pv - NEGATIVE CONTROL for ko1-pq.pv: the same leak with the PQ
+   layer switched off (S is a constant). K is then computable from the record:
+   FALSE. If this ever comes out TRUE, the leak in the model is broken and
+   ko1-pq.pv proves nothing. *)
+query attacker(sec1) phase 1.
+query attacker(sec2) phase 1.
+query attacker(sec3) phase 1.
+
+not attacker(pqs1).
+not attacker(pqs2).
+not attacker(pqs3).
+
+process Ceremony(true, true, true, false, false, true, false, true)

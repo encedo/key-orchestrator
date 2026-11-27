@@ -1,0 +1,371 @@
+<title>Key Orchestrator API</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: reference page; a sticky endpoint index on wide screens, one column on phones. */
+:root {
+  --bg: #f4f6f5; --surface: #ffffff; --code-bg: #eef2f0; --fg: #13201d; --muted: #5b6a66; --line: #d7dfdc;
+  --accent: #146c51; --accent-soft: #dff0e8; --get: #1d5fa8; --get-soft: #e2edf9; --post: #8a5a00; --post-soft: #f8edd6;
+  --warn: #9a3412; --warn-soft: #fbe9e1;
+  --sans: "Inter", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b1010; --surface: #121a19; --code-bg: #0f1615; --fg: #e3ebe8; --muted: #8fa09b; --line: #23302e;
+  --accent: #46c79c; --accent-soft: #123026; --get: #7db3f0; --get-soft: #13243a; --post: #e5b45a; --post-soft: #33270f;
+  --warn: #f19a72; --warn-soft: #3a1e14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0b1010; --surface: #121a19; --code-bg: #0f1615; --fg: #e3ebe8; --muted: #8fa09b; --line: #23302e;
+  --accent: #46c79c; --accent-soft: #123026; --get: #7db3f0; --get-soft: #13243a; --post: #e5b45a; --post-soft: #33270f;
+  --warn: #f19a72; --warn-soft: #3a1e14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 36px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; display: grid; gap: 4px; }
+nav.toc .h { font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+nav.toc a { color: var(--fg); text-decoration: none; padding: 3px 6px; border-radius: 4px; display: flex; gap: 8px; align-items: baseline; }
+nav.toc a:hover, nav.toc a:focus-visible { background: var(--accent-soft); outline: none; }
+nav.toc code { font-size: 12px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } nav.toc { display: none; } }
+main { display: grid; gap: 48px; min-width: 0; }
+section { display: grid; gap: 14px; min-width: 0; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0; letter-spacing: -.015em; text-wrap: balance; font-weight: 600; }
+h2 { font-size: 22px; margin: 0; font-weight: 600; text-wrap: balance; }
+h3 { font-size: 17px; margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); font-size: 16px; }
+code { font: 13px var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font: 13px/1.55 var(--mono); }
+pre code { background: none; padding: 0; }
+:not(pre) > code { overflow-wrap: anywhere; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font: 500 12px var(--mono); letter-spacing: .04em; color: var(--muted); background: var(--code-bg); }
+td { font-variant-numeric: tabular-nums; }
+.m { font: 600 11px/1 var(--mono); padding: 5px 7px; border-radius: 4px; letter-spacing: .04em; flex: none; }
+.m.get { color: var(--get); background: var(--get-soft); }
+.m.post { color: var(--post); background: var(--post-soft); }
+.path { font: 500 15px var(--mono); overflow-wrap: anywhere; }
+.auth { font: 12px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+.ep { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 12px; min-width: 0; scroll-margin-top: 20px; }
+.ep .lbl { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 0 6px 6px 0; max-width: 80ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 2px; }
+.fact b { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.two > div { min-width: 0; display: grid; gap: 6px; align-content: start; }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+a { color: var(--accent); }
+</style>
+
+<div class="wrap">
+  <nav class="toc" aria-label="Contents">
+    <div class="h">Overview</div>
+    <a href="#about">What the server is</a>
+    <a href="#flow">Flow</a>
+    <a href="#gate">The gate</a>
+    <div class="h">Endpoints</div>
+    <a href="#config"><span class="m get">GET</span><code>/api/config</code></a>
+    <a href="#gatenonce"><span class="m get">GET</span><code>/api/gate</code></a>
+    <a href="#open"><span class="m post">POST</span><code>/api/c</code></a>
+    <a href="#join"><span class="m post">POST</span><code>…/join</code></a>
+    <a href="#status"><span class="m get">GET</span><code>/api/c/{cid}</code></a>
+    <a href="#msg"><span class="m post">POST</span><code>…/msg</code></a>
+    <a href="#msgs"><span class="m get">GET</span><code>…/msgs</code></a>
+    <a href="#other"><span class="m get">GET</span><code>/healthz</code>, static</a>
+    <div class="h">Reference</div>
+    <a href="#records">Records</a>
+    <a href="#limits">Limits</a>
+    <a href="#headers">Headers</a>
+    <a href="#env">Configuration</a>
+    <a href="#learns">What the server learns</a>
+    <a href="#example">Example</a>
+  </nav>
+
+  <main>
+    <section id="about">
+      <div class="eyebrow">Key Orchestrator · server API · v0 · 2026-11-27</div>
+      <h1>A contact box for one key in N modules</h1>
+      <p class="lede">The server keeps the ceremony messages and serves the page. It cannot read the messages: each one is encrypted on the participant's device with a key from the link secret, which stays in the URL fragment. Its one check is that opening a ceremony or taking a seat needs a fresh attestation of an Encedo HEM module. State is in memory, on purpose: a restart drops every open ceremony and the participants start a new one.</p>
+      <div class="facts">
+        <div class="fact"><b>Base URL</b><code>https://orchestrator.encedo.com</code></div>
+        <div class="fact"><b>Format</b>JSON in and out, UTF-8</div>
+        <div class="fact"><b>Errors</b>HTTP status + <code>{"error": "…"}</code></div>
+        <div class="fact"><b>Credentials</b>module attestation (open, join), seat token (post, read)</div>
+      </div>
+      <p>The protocol on top of this API, and what each record holds: <code>KO1-CRYPTO.md</code>. Source: <code>server/server.mjs</code>, client <code>core/board-http.mjs</code>.</p>
+    </section>
+
+    <section id="flow">
+      <h2>Flow</h2>
+      <pre class="mermaid">
+sequenceDiagram
+  participant I as Initiator page
+  participant S as Server
+  participant A as attest.encedo.com
+  participant P as Participant page
+  I->>S: GET /api/gate
+  S-->>I: nonce, aud ko1-gate
+  Note over I: own module attests nonce
+  I->>S: POST /api/c {cid, n, gate}
+  S->>A: POST /v1/device/validate
+  A-->>S: valid
+  S-->>I: seat 1, seatToken
+  I->>S: POST /api/c/{cid}/msg (params, seat)
+  Note over I,P: link <origin>/c/{cid}#<secret> sent outside the service
+  P->>S: GET /api/c/{cid}/msgs (no token)
+  S-->>P: record 1, the parameters
+  P->>S: GET /api/gate, then POST /api/c/{cid}/join {gate}
+  S-->>P: seat 2, seatToken
+  loop until the ceremony ends
+    P->>S: GET /api/c/{cid}/msgs?after=k&wait=20 (seat token)
+    S-->>P: new records for seat 2
+    P->>S: POST /api/c/{cid}/msg
+  end
+      </pre>
+    </section>
+
+    <section id="gate">
+      <h2>The gate</h2>
+      <p>Opening and joining need a device attestation (no <code>kid</code>) on a nonce from <code>GET /api/gate</code>. The client asks its own module for it and sends:</p>
+<pre><code>"gate": { "jwt": "&lt;attestation JWT&gt;", "crt": "&lt;base64 DER, the module's attestation certificate&gt;" }</code></pre>
+      <ol class="steps">
+        <li>The JWT is readable, and its <code>nonce</code> (base64 or base64url) was issued here, is unexpired and unused. It is consumed now, whatever happens next.</li>
+        <li><code>aud</code> is <code>"ko1-gate"</code>.</li>
+        <li><code>POST {KO_ATTEST}/v1/device/validate</code> with <code>{jwt, crt}</code> answers <code>status: "valid"</code>; that service checks the signature and the certificate path. A 429 from it is retried, about 20 s in all.</li>
+      </ol>
+      <p>The module's attestation key id (the JWT header <code>kid</code>) is kept with the seat and never returned. Failures are <code>403</code>: <code>gate: no attestation</code>, <code>gate: unknown or expired nonce</code>, <code>gate: wrong audience</code>, <code>gate: the module is not attested (&lt;status&gt;)</code>.</p>
+    </section>
+
+    <section>
+      <h2>Endpoints</h2>
+      <p><code>{cid}</code> is the ceremony id: exactly 32 lowercase hex characters (16 bytes); a path with any other form matches no route: <code>404 not found</code>.</p>
+
+      <article class="ep" id="config">
+        <h3><span class="m get">GET</span><span class="path">/api/config</span><span class="auth">no auth</span></h3>
+        <p>Settings the page needs.</p>
+<pre><code>{ "origin": "https://orchestrator.encedo.com", "trial": false, "maxSeats": 16,
+  "gate": true, "attest": "https://attest.encedo.com" }</code></pre>
+        <div class="tbl"><table>
+          <tr><th>Field</th><th>Meaning</th></tr>
+          <tr><td><code>origin</code></td><td>Public address of the instance (<code>KO_ORIGIN</code>); the page puts it into the ceremony parameters</td></tr>
+          <tr><td><code>trial</code></td><td><code>true</code>: the page offers trial ceremonies with playground modules</td></tr>
+          <tr><td><code>maxSeats</code></td><td>Upper limit of seats per ceremony</td></tr>
+          <tr><td><code>gate</code></td><td><code>false</code> only in local development: no attestation asked for</td></tr>
+          <tr><td><code>attest</code></td><td>The attestation service in use</td></tr>
+        </table></div>
+      </article>
+
+      <article class="ep" id="gatenonce">
+        <h3><span class="m get">GET</span><span class="path">/api/gate</span><span class="auth">no auth</span></h3>
+        <p>A nonce for the gate attestation: valid 5 minutes, one use. <code>expires</code> is Unix seconds.</p>
+<pre><code>{ "nonce": "&lt;base64, 32 bytes&gt;", "aud": "ko1-gate", "expires": 1795700000 }</code></pre>
+      </article>
+
+      <article class="ep" id="open">
+        <h3><span class="m post">POST</span><span class="path">/api/c</span><span class="auth">gate</span></h3>
+        <p>Opens a ceremony; the caller takes seat 1. The ceremony lives 12 hours from now.</p>
+        <div class="two">
+          <div><span class="lbl">Request</span>
+<pre><code>{ "cid": "&lt;32 hex&gt;", "n": 5,
+  "gate": { "jwt": "…", "crt": "…" } }</code></pre></div>
+          <div><span class="lbl">Response</span>
+<pre><code>{ "seat": 1,
+  "seatToken": "&lt;base64url, 24 bytes&gt;" }</code></pre></div>
+        </div>
+        <div class="tbl"><table>
+          <tr><th>Field</th><th>Rule</th></tr>
+          <tr><td><code>cid</code></td><td>16 random bytes chosen by the client, hex; must not be in use</td></tr>
+          <tr><td><code>n</code></td><td>Integer, 2 … <code>maxSeats</code></td></tr>
+          <tr><td><code>gate</code></td><td>See <a href="#gate">the gate</a>; not needed with <code>KO_GATE=off</code></td></tr>
+        </table></div>
+        <div class="tbl"><table>
+          <tr><th>Status</th><th>Error</th></tr>
+          <tr><td>400</td><td><code>bad or used ceremony id</code> · <code>seats: 2..16</code></td></tr>
+          <tr><td>403</td><td>the gate</td></tr>
+          <tr><td>503</td><td><code>too many open ceremonies</code> (500 by default)</td></tr>
+        </table></div>
+      </article>
+
+      <article class="ep" id="join">
+        <h3><span class="m post">POST</span><span class="path">/api/c/{cid}/join</span><span class="auth">gate</span></h3>
+        <p>Takes the next free seat; seats are numbered in the order they are taken.</p>
+        <div class="two">
+          <div><span class="lbl">Request</span><pre><code>{ "gate": { "jwt": "…", "crt": "…" } }</code></pre></div>
+          <div><span class="lbl">Response</span><pre><code>{ "seat": 3, "seatToken": "…" }</code></pre></div>
+        </div>
+        <div class="tbl"><table>
+          <tr><th>Status</th><th>Error</th></tr>
+          <tr><td>403</td><td>the gate</td></tr>
+          <tr><td>404</td><td><code>no such ceremony</code> (unknown or expired)</td></tr>
+          <tr><td>409</td><td><code>every seat is taken</code>, also when the last one went while the gate was checked</td></tr>
+          <tr><td>409</td><td><code>this module already holds a seat</code>: the attested module (its SKID) already sits in this ceremony</td></tr>
+        </table></div>
+        <p class="note">One module, one seat. The exception is the playground attestation key, shared by all playground modules: with <code>KO_TRIAL=on</code> it may hold several seats. With <code>KO_GATE=off</code> the check is skipped. The clients refuse a roster with a repeated module as well.</p>
+      </article>
+
+      <article class="ep" id="status">
+        <h3><span class="m get">GET</span><span class="path">/api/c/{cid}</span><span class="auth">no auth</span></h3>
+<pre><code>{ "n": 5, "seated": 3, "records": 12, "expires": 1795743200 }</code></pre>
+        <p>Seats taken, records posted so far, expiry in Unix seconds. <code>404</code> when unknown or expired.</p>
+      </article>
+
+      <article class="ep" id="msg">
+        <h3><span class="m post">POST</span><span class="path">/api/c/{cid}/msg</span><span class="auth">Authorization: Seat &lt;seatToken&gt;</span></h3>
+        <p>Posts one encrypted record. The server stores it with the seat of the token, <code>to</code> and the time; a sender seat the client names is never stored.</p>
+        <p><code>to</code> is optional: the one seat the record is for (1 to <code>n</code>, not the sender's). Without it the record is for every seat. The page sets it on the <code>pq</code> messages only. It is a delivery hint; the reader checks the <code>to</code> inside the record.</p>
+        <div class="two">
+          <div><span class="lbl">Request</span>
+<pre><code>{ "rec": { "iv": "&lt;base64, 12 bytes&gt;",
+           "ct": "&lt;base64, AES-256-GCM&gt;" },
+  "to": 3 }</code></pre></div>
+          <div><span class="lbl">Response</span><pre><code>{ "seq": 13 }</code></pre></div>
+        </div>
+        <div class="tbl"><table>
+          <tr><th>Status</th><th>Error</th></tr>
+          <tr><td>400</td><td><code>bad record</code>: <code>iv</code> / <code>ct</code> missing or not a string, <code>iv</code> &gt; 32 chars, <code>ct</code> &gt; 49 152 chars</td></tr>
+          <tr><td>400</td><td><code>bad addressee</code>: <code>to</code> not an integer from 1 to <code>n</code>, or the sender's own seat</td></tr>
+          <tr><td>403</td><td><code>not a seat of this ceremony</code></td></tr>
+          <tr><td>404</td><td><code>no such ceremony</code></td></tr>
+          <tr><td>413</td><td><code>body too large</code> (&gt; 64 KiB)</td></tr>
+          <tr><td>507</td><td><code>the ceremony is full</code> (4 000 records)</td></tr>
+        </table></div>
+      </article>
+
+      <article class="ep" id="msgs">
+        <h3><span class="m get">GET</span><span class="path">/api/c/{cid}/msgs?after=&amp;wait=</span><span class="auth">Authorization: Seat &lt;seatToken&gt; (optional)</span></h3>
+        <p>Records with <code>seq</code> greater than <code>after</code> (default 0) that are meant for the reader. With <code>wait</code> (seconds, at most 25) the call is a long poll: it returns as soon as such a record arrives, when the time runs out, or when the client goes away. The page reads with <code>after=&lt;last seq&gt;&amp;wait=20</code> in a loop, without a token until it has a seat.</p>
+        <div class="tbl"><table>
+          <tr><th>Reader</th><th>Gets</th></tr>
+          <tr><td>a seat (valid token)</td><td>every record without <code>to</code>, every record with <code>to</code> = its seat, and its own records</td></tr>
+          <tr><td>no token</td><td>record 1 only: the parameters, which the person reads before taking a seat</td></tr>
+          <tr><td>a token of no seat here</td><td><code>403 not a seat of this ceremony</code></td></tr>
+        </table></div>
+<pre><code>{ "recs": [
+  { "seq": 1, "seat": 1, "rec": { "iv": "…", "ct": "…" }, "at": 1795700012 },
+  { "seq": 9, "seat": 2, "to": 1, "rec": { "iv": "…", "ct": "…" }, "at": 1795700047 } ] }</code></pre>
+        <p class="note">The <code>seq</code> numbers a seat sees have gaps: records for other seats are left out.</p>
+      </article>
+
+      <article class="ep" id="other">
+        <h3><span class="m get">GET</span><span class="path">/healthz</span><span class="auth">no auth</span></h3>
+        <p><code>200 ok</code>, plain text.</p>
+        <div class="tbl"><table>
+          <tr><th>Static path</th><th>Serves</th></tr>
+          <tr><td><code>/</code>, <code>/c/{cid}</code></td><td><code>index.html</code>; the link <code>…/c/{cid}#&lt;secret&gt;</code> opens the page, the fragment stays in the browser</td></tr>
+          <tr><td><code>/app.css</code></td><td>The styles (<code>app/manager.css</code> + <code>app/ko.css</code>)</td></tr>
+          <tr><td><code>/app.js</code></td><td>The page: screens and the board client (<code>app/*.mjs</code>, <code>core/board-http.mjs</code>). Imports the two files below</td></tr>
+          <tr><td><code>/ceremony.js</code></td><td>The ceremony algorithm (<code>core/ko1.mjs</code>, <code>core/ceremony.mjs</code>). Imports nothing; the page hands it the module and the board</td></tr>
+          <tr><td><code>/hem-sdk.js</code></td><td>The HEM SDK, byte for byte <code>vendor/hem-sdk/hem-sdk.browser.js</code> (hem-sdk-js, commit in <code>vendor/hem-sdk/VERSION</code>)</td></tr>
+        </table></div>
+        <p><code>build.sh</code> makes these five files into <code>dist/</code>, not minified; the server reads them once at start and serves nothing else.</p>
+      </article>
+    </section>
+
+    <section id="records">
+      <h2>Records</h2>
+      <p>The server treats <code>rec</code> as opaque. For client authors (normative text: KO1-CRYPTO.md, 5.2):</p>
+<pre><code>link    = &lt;origin&gt;/c/&lt;cid&gt;#&lt;base64url(t)&gt;           t = 32 random bytes
+key     = HKDF-SHA256(ikm = t, salt = cid (16 B), info = "KO1 board")      AES-256-GCM
+record  = { iv: 12 random bytes, ct: AES-GCM(key, iv, aad, canonical JSON of the message) }
+aad     = "KO1" || cid (16 B) || u32be(seat)       seat = the one the server reports</code></pre>
+      <p>A record the server shows under another seat fails to decrypt and is ignored; a message that names a seat must name that same one.</p>
+      <div class="tbl"><table>
+        <tr><th><code>t</code></th><th>Sent by</th><th>Fields</th><th>When</th></tr>
+        <tr><td><code>params</code></td><td>seat 1</td><td><code>P</code> (ceremony parameters)</td><td>first</td></tr>
+        <tr><td><code>seat</code></td><td>every seat</td><td><code>sessionKid</code>, <code>sessionPub</code>, <code>pqKid</code>, <code>pqPub</code>, <code>skid</code>, <code>attSession</code>, <code>attPq</code>, <code>crt</code></td><td>after taking the seat</td></tr>
+        <tr><td><code>confirm</code></td><td>every seat</td><td><code>th1</code> (hex)</td><td>fingerprint confirmed</td></tr>
+        <tr><td><code>pq</code></td><td>every seat, N−1 times</td><td><code>to</code>, <code>enc</code>, <code>ct</code> (HPKE to seat <code>to</code>); posted with <code>to</code>, so only that seat gets it</td><td>post-quantum round</td></tr>
+        <tr><td><code>node</code></td><td>members of a tree node</td><td><code>id</code>, <code>kid</code>, <code>pub</code>, <code>att</code></td><td>each tree round</td></tr>
+        <tr><td><code>sealed</code></td><td>every seat</td><td><code>kid</code>, <code>att</code> (result key attestation)</td><td>the end</td></tr>
+        <tr><td><code>abort</code></td><td>any seat</td><td><code>reason</code></td><td>a seat stopped the ceremony</td></tr>
+      </table></div>
+      <p>Every message also carries <code>seat</code>.</p>
+    </section>
+
+    <section id="limits">
+      <h2>Limits</h2>
+      <div class="tbl"><table>
+        <tr><th>Limit</th><th>Value</th><th>Where</th></tr>
+        <tr><td>Ceremony lifetime</td><td>12 h from opening</td><td>server</td></tr>
+        <tr><td>Gate nonce</td><td>5 min, single use</td><td>server</td></tr>
+        <tr><td>Seats</td><td>2 … 16 (<code>KO_MAX_SEATS</code>)</td><td>server</td></tr>
+        <tr><td>Open ceremonies</td><td>500 (<code>KO_MAX_CEREMONIES</code>)</td><td>server</td></tr>
+        <tr><td>Request body</td><td>64 KiB (nginx: 80 KiB)</td><td>server</td></tr>
+        <tr><td>Record</td><td><code>iv</code> ≤ 32, <code>ct</code> ≤ 49 152 characters</td><td>server</td></tr>
+        <tr><td>Records per ceremony</td><td>4 000</td><td>server</td></tr>
+        <tr><td>Long poll</td><td>≤ 25 s (nginx waits 40 s)</td><td>server</td></tr>
+        <tr><td>Request / header timeout</td><td>60 s / 15 s</td><td>server</td></tr>
+        <tr><td>Per IP, <code>POST /api/*</code></td><td>5/s, burst 60</td><td>nginx</td></tr>
+        <tr><td>Per IP, reads and the page</td><td>10/s, burst 60</td><td>nginx</td></tr>
+        <tr><td>Per IP, connections</td><td>40</td><td>nginx</td></tr>
+      </table></div>
+      <p>nginx answers <code>429</code> over a limit.</p>
+    </section>
+
+    <section id="headers">
+      <h2>Headers</h2>
+      <p>Every response: <code>cache-control: no-store</code> (static: <code>no-cache</code>), <code>x-content-type-options: nosniff</code>, <code>referrer-policy: no-referrer</code>, <code>x-frame-options: DENY</code>, and</p>
+<pre><code>content-security-policy: default-src 'self'; connect-src 'self' https:; img-src 'self' data:;
+  style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'</code></pre>
+      <p><code>connect-src https:</code> lets the page reach the participant's own module at any address, and the attestation service. <code>/api/*</code> also sends <code>access-control-allow-origin: &lt;KO_CORS&gt;</code> (<code>*</code> by default), allows <code>content-type, authorization</code> and <code>GET, POST</code>, and answers <code>OPTIONS</code> with 204, so a copy of the page served elsewhere (IPFS) can use the instance.</p>
+    </section>
+
+    <section id="env">
+      <h2>Configuration</h2>
+      <div class="tbl"><table>
+        <tr><th>Variable</th><th>Default</th><th>Meaning</th></tr>
+        <tr><td><code>KO_PORT</code>, <code>KO_HOST</code></td><td><code>8090</code>, <code>127.0.0.1</code></td><td>Where to listen; TLS is the front's job</td></tr>
+        <tr><td><code>KO_ORIGIN</code></td><td><code>https://orchestrator.encedo.com</code></td><td>Public address</td></tr>
+        <tr><td><code>KO_ATTEST</code></td><td><code>https://attest.encedo.com</code></td><td>Attestation service</td></tr>
+        <tr><td><code>KO_GATE</code></td><td><code>on</code></td><td><code>off</code>: no attestation at the gate (local development only)</td></tr>
+        <tr><td><code>KO_TRIAL</code></td><td><code>off</code></td><td><code>on</code>: trial ceremonies with playground modules</td></tr>
+        <tr><td><code>KO_MAX_SEATS</code></td><td><code>16</code></td><td>Seats per ceremony</td></tr>
+        <tr><td><code>KO_MAX_CEREMONIES</code></td><td><code>500</code></td><td>Open ceremonies at once</td></tr>
+        <tr><td><code>KO_CORS</code></td><td><code>*</code></td><td><code>access-control-allow-origin</code> for <code>/api/*</code></td></tr>
+      </table></div>
+    </section>
+
+    <section id="learns">
+      <h2>What the server learns</h2>
+      <div class="tbl"><table>
+        <tr><th>It learns</th><th>It does not learn</th></tr>
+        <tr><td>that a ceremony exists, its <code>cid</code>, <code>n</code>, lifetime</td><td>the parameters: key type, label, description, who opened it</td></tr>
+        <tr><td>which attested module (SKID) took which seat, and when</td><td>any public key, attestation or certificate inside the records</td></tr>
+        <tr><td>size and time of every record, its seat and, for <code>pq</code>, which seat it is for</td><td>the fingerprint, the tree, the result KID</td></tr>
+        <tr><td>IP addresses (through nginx)</td><td>the link secret <code>t</code></td></tr>
+      </table></div>
+      <p>It can withhold, delay or reorder records, or refuse a seat. It cannot add a record a client would accept, read one, or make two clients agree on a different key.</p>
+    </section>
+
+    <section id="example">
+      <h2>Example (local, gate off)</h2>
+<pre><code>KO_GATE=off KO_TRIAL=on node server/server.mjs &amp;
+
+CID=$(openssl rand -hex 16)
+curl -s localhost:8090/api/c -H 'content-type: application/json' -d "{\"cid\":\"$CID\",\"n\":2}"
+# {"seat":1,"seatToken":"Xq…"}
+curl -s localhost:8090/api/c/$CID/join -H 'content-type: application/json' -d '{}'
+# {"seat":2,"seatToken":"9d…"}
+curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+     -H 'authorization: Seat Xq…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"AAAA"}}'
+# {"seq":1}
+curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+     -H 'authorization: Seat 9d…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"BBBB"},"to":1}'
+# {"seq":2}
+curl -s "localhost:8090/api/c/$CID/msgs?after=0&amp;wait=5" -H 'authorization: Seat Xq…'
+# {"recs":[{"seq":1,"seat":1,"rec":{…}},{"seq":2,"seat":2,"to":1,"rec":{…}}]}
+curl -s "localhost:8090/api/c/$CID/msgs"
+# {"recs":[{"seq":1,"seat":1,"rec":{…}}]}           no token: record 1 only</code></pre>
+    </section>
+
+    <footer>Same content as <code>API.md</code> in the repository. Written from <code>server/server.mjs</code> and <code>deploy/nginx/</code> as of 2026-11-27.</footer>
+  </main>
+</div>

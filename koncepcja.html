@@ -1,0 +1,1226 @@
+<title>HEM Key Orchestrator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one reading column (max 1120px) under a sticky section bar; figures and tables scroll inside their own frames.
+   Palette and type are the Encedo Manager kit: sealed green = inside the module, exposed rust = handed to the host. */
+:root {
+  --ground: #F1F4F3; --surface: #FFFFFF; --sunken: #E7EBE9;
+  --ink: #0F1414; --ink-soft: #3A4746; --muted: #6A7773;
+  --rule: #D5DCD9; --rule-firm: #A9B5B1;
+  --sealed: #0F5F4B; --sealed-soft: #E0EFE9; --sealed-line: #96C6B5;
+  --exposed: #94422A; --exposed-soft: #F5E6E0; --exposed-line: #D9AB98;
+  --band-bg: #0E5544; --band-ink: #F2F8F5;
+  --shadow-sm: 0 1px 2px rgba(15, 20, 20, .05);
+  --shadow-lg: 0 2px 4px rgba(15, 20, 20, .04), 0 18px 44px -22px rgba(15, 20, 20, .30);
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --serif: Georgia, "Iowan Old Style", "Palatino Linotype", ui-serif, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0A0E0E; --surface: #121918; --sunken: #060909;
+    --ink: #E8F0ED; --ink-soft: #AFBDB8; --muted: #7C8C87;
+    --rule: #232D2C; --rule-firm: #3A4644;
+    --sealed: #47C6A3; --sealed-soft: #102E27; --sealed-line: #2C6858;
+    --exposed: #DE8467; --exposed-soft: #2C1B15; --exposed-line: #5A3226;
+    --band-bg: #0D2721; --band-ink: #E6F3ED;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
+    --shadow-lg: 0 2px 4px rgba(0, 0, 0, .4), 0 20px 50px -24px rgba(0, 0, 0, .85);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0A0E0E; --surface: #121918; --sunken: #060909;
+  --ink: #E8F0ED; --ink-soft: #AFBDB8; --muted: #7C8C87;
+  --rule: #232D2C; --rule-firm: #3A4644;
+  --sealed: #47C6A3; --sealed-soft: #102E27; --sealed-line: #2C6858;
+  --exposed: #DE8467; --exposed-soft: #2C1B15; --exposed-line: #5A3226;
+  --band-bg: #0D2721; --band-ink: #E6F3ED;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, .4), 0 20px 50px -24px rgba(0, 0, 0, .85);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--ground); }
+h1, h2, h3, h4, p, ul, ol, dl, dd, dt, figure { margin: 0; }
+a { color: var(--sealed); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:focus-visible { outline: 2px solid var(--sealed); outline-offset: 3px; border-radius: 2px; }
+.wrap { max-width: 1120px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+.top { padding-block: 44px 28px; }
+.top .wrap { display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-family: var(--mono); font-size: 11.5px; letter-spacing: .17em; text-transform: uppercase; color: var(--sealed); }
+h1 { font-size: 32px; line-height: 1.14; letter-spacing: -.025em; font-weight: 620; text-wrap: balance; max-width: 22ch; }
+.lede { font-family: var(--serif); font-size: 19px; line-height: 1.5; color: var(--ink-soft); max-width: 62ch; }
+.note { font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--muted); }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--ground); border-block: 1px solid var(--rule); }
+.bar .wrap { display: flex; gap: 4px 22px; flex-wrap: wrap; padding-block: 10px; }
+.bar a { font-family: var(--mono); font-size: 12.5px; letter-spacing: .04em; color: var(--ink-soft); text-decoration: none; padding: 4px 0; }
+.bar a:hover { color: var(--sealed); }
+
+main .wrap { display: flex; flex-direction: column; gap: 64px; padding-block: 44px 80px; }
+section { display: flex; flex-direction: column; gap: 22px; scroll-margin-top: 64px; }
+.sec-head { display: flex; flex-direction: column; gap: 8px; }
+h2 { font-size: 26px; line-height: 1.18; letter-spacing: -.02em; font-weight: 620; text-wrap: balance; max-width: 30ch; }
+h3 { font-size: 18px; font-weight: 620; letter-spacing: -.008em; margin-top: 14px; }
+h4 { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+p, li { max-width: 72ch; }
+.soft { color: var(--ink-soft); }
+ul, ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+li::marker { color: var(--muted); }
+ol.findings { gap: 16px; }
+ol.findings li::marker { font-family: var(--mono); color: var(--sealed); }
+code { font-family: var(--mono); font-size: .88em; background: var(--sunken); border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; overflow-wrap: anywhere; }
+.say { font-size: 17px; font-weight: 620; letter-spacing: -.01em; line-height: 1.3; color: var(--ink); }
+.say.risk { color: var(--exposed); }
+
+.tw { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 5px; box-shadow: var(--shadow-sm); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tw.wide table { min-width: 760px; }
+.tw.mid table { min-width: 560px; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+thead th { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--sunken); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td.id { font-family: var(--mono); font-size: 12.5px; color: var(--sealed); white-space: nowrap; }
+td.k { font-weight: 600; }
+td.bad { color: var(--exposed); }
+td.good { color: var(--sealed); }
+
+figure.fig { display: flex; flex-direction: column; gap: 12px; }
+.fig-frame { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 5px; box-shadow: var(--shadow-sm); padding: 18px; }
+.fig-frame svg { display: block; width: 100%; height: auto; font-family: var(--sans); }
+.fig-frame svg.w-flow { min-width: 1040px; }
+.fig-frame svg.w-tree { min-width: 620px; max-width: 780px; margin-inline: auto; }
+.fig-frame svg.w-ab { min-width: 720px; }
+.fig-frame svg.w-screens { min-width: 980px; }
+figcaption { font-size: 13.5px; color: var(--ink-soft); max-width: 78ch; }
+figcaption b { color: var(--ink); font-weight: 600; }
+
+/* diagram marks, coloured from the page tokens so both themes read */
+.d-lane { fill: var(--sunken); }
+.d-box { fill: var(--surface); stroke: var(--rule-firm); stroke-width: 1.2; }
+.d-sealed { fill: var(--sealed-soft); stroke: var(--sealed-line); stroke-width: 1.2; }
+.d-exposed { fill: var(--exposed-soft); stroke: var(--exposed-line); stroke-width: 1.2; }
+.d-root { fill: var(--band-bg); stroke: var(--band-bg); }
+.d-module { fill: none; stroke: var(--sealed-line); stroke-width: 1.6; }
+.d-line { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+.d-line-s { fill: none; stroke: var(--sealed); stroke-width: 1.4; }
+.d-line-x { fill: none; stroke: var(--exposed); stroke-width: 1.4; }
+.d-dash { stroke-dasharray: 5 4; }
+.d-ah { fill: var(--muted); }
+.d-ah-s { fill: var(--sealed); }
+.d-ah-x { fill: var(--exposed); }
+.d-ink { fill: var(--ink); }
+.d-soft { fill: var(--ink-soft); }
+.d-muted { fill: var(--muted); }
+.d-sealed-t { fill: var(--sealed); }
+.d-exposed-t { fill: var(--exposed); }
+.d-root-t { fill: var(--band-ink); }
+.t13 { font-size: 13px; } .t12 { font-size: 12px; } .t11 { font-size: 11.5px; } .t10 { font-size: 10.5px; }
+.tb { font-weight: 620; } .tm { font-family: var(--mono); } .tu { letter-spacing: .12em; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 5px; box-shadow: var(--shadow-sm); overflow: hidden; display: flex; flex-direction: column; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--sunken); border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; color: var(--muted); }
+.card-head .v { color: var(--ink); }
+.card-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 20px; }
+.card-body dl { display: flex; flex-direction: column; gap: 10px; }
+.card-body dt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.card-body dd { font-size: 14px; color: var(--ink-soft); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rule); color: var(--muted); background: var(--sunken); white-space: nowrap; }
+.pill.sealed { color: var(--sealed); background: var(--sealed-soft); border-color: var(--sealed-line); }
+.pill.exposed { color: var(--exposed); background: var(--exposed-soft); border-color: var(--exposed-line); }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+/* screen sketches: static pictures of the proposed UI, in the Manager's components */
+.sketches { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
+.sketch { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px dashed var(--rule-firm); border-radius: 5px; }
+.sketch-tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 9px 16px; border-radius: 5px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .02em; border: 1px solid var(--sealed-line); color: var(--sealed); background: var(--sealed-soft); white-space: nowrap; cursor: default; }
+.button.exposed { background: var(--exposed-soft); border-color: var(--exposed-line); color: var(--exposed); }
+.button.plain { background: none; border-color: var(--rule-firm); color: var(--ink-soft); }
+.row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.blob { font-family: var(--mono); font-size: 12px; line-height: 1.7; word-break: break-all; background: var(--sunken); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; color: var(--ink-soft); }
+.card.lifted { box-shadow: var(--shadow-lg); }
+.card.invite { border-color: var(--exposed-line); }
+.card.invite .card-head { background: var(--exposed-soft); color: var(--exposed); }
+.words { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; font-family: var(--mono); font-size: 16px; }
+.words span b { color: var(--muted); font-weight: 400; font-size: 12px; margin-right: 6px; }
+.status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); }
+.status-grid > div { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
+.status-grid dt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.status-grid dd { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.status-note { padding: 14px 16px; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: 14px; }
+.sketch table { font-size: 13px; }
+.sketch th, .sketch td { padding: 9px 12px; }
+.sketch td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.two > div { display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 760px) {
+  h1 { font-size: 27px; } h2 { font-size: 22px; }
+  .two { grid-template-columns: 1fr; }
+  .status-grid { grid-template-columns: 1fr 1fr; }
+  .words { grid-template-columns: 1fr 1fr; }
+}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <p class="eyebrow">Koncepcja · 26 listopada 2026</p>
+    <h1>Jeden klucz, zrobiony wspólnie, zamknięty w każdym module.</h1>
+    <p class="lede">N modułów Encedo HEM uzgadnia jeden klucz przez Diffie-Hellmana. Klucz nie istnieje poza modułami i żaden uczestnik go nie wybrał. Niżej: jak to przebiega, jak wygląda i co może pójść źle.</p>
+    <p class="note">Podstawa: referencja API FW 1.3.x, styl Managera, attest.encedo.com. Adres serwisu: orchestrator.encedo.com. Stan: decyzje D1–D12 podjęte, v0 zbudowane i sprawdzone na playground (26 listopada).</p>
+  </div>
+</header>
+
+<nav class="bar" aria-label="Sekcje">
+  <div class="wrap">
+    <a href="#stan">Stan</a>
+    <a href="#wnioski">Wnioski</a>
+    <a href="#flow">Flow</a>
+    <a href="#ekrany">Ekrany</a>
+    <a href="#protokol">Protokół</a>
+    <a href="#ryzyka">Ryzyka</a>
+    <a href="#decyzje">Decyzje</a>
+  </div>
+</nav>
+
+<main>
+<div class="wrap">
+
+<!-- ============================ STAN ============================ -->
+<section id="stan">
+  <div class="sec-head">
+    <p class="eyebrow">Stan · aktualizacja</p>
+    <h2>Na firmware 1.3 klucz jest chroniony przed serwisem, jeszcze nie przed uczestnikami.</h2>
+  </div>
+  <ol class="findings">
+    <li><b>Wniosek 2 niżej był zbyt mocny.</b> Klucz roboczy nie jest losowy: właściciel modułu może go wyprowadzić drugi raz z tych samych danych, tym razem z <code>mode: "ECDH_RAW"</code>. Info HKDF nie zależy od trybu, więc to te same bajty klucza, z dozwolonym surowym ECDH. Surowe ECDH z kluczem sąsiedniego poddrzewa daje wejście HKDF klucza wynikowego. Dotyczy każdego, kto ma na ścieżce klucz roboczy (N ≥ 3); przy N = 2 nie zachodzi. Potwierdzone na instancjach playground; zgłoszone jako DEV-537.</li>
+    <li><b>Zmowa pary też potwierdzona</b> (DEV-536): klucz wyprowadzony z partnera spoza modułów atestuje się tak samo jak uczciwy.</li>
+    <li><b>Warstwa post-kwantowa jest w KO1.</b> Każdy uczestnik ma klucz ML-KEM-768 z trybem HPKE; każdy przesyła pozostałym losowy udział przez <code>hpke/seal</code>, wspólny sekret S wchodzi do soli ostatniego <code>derive</code>. Nagranie ceremonii nie wystarcza do odtworzenia klucza. Ograniczenie na 1.3: uczestnicy znają S. W module zostanie dopiero z DEV-538.</li>
+    <li><b>v0 jest zbudowane.</b> Rdzeń protokołu, silnik uczestnika, serwer-skrzynka z bramką atestacji i strona w stylu Managera. Ceremonia na pięciu modułach trwa około 25 sekund, także przez stronę w przeglądarce.</li>
+  </ol>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Wersja</th><th>Firmware</th><th>Chroni klucz przed</th><th>Zgłoszenia</th></tr></thead>
+      <tbody>
+        <tr><td class="k">KO1</td><td>1.3.x</td><td>serwisem, osobami z zewnątrz, nagraniem i odszyfrowaniem później (PQ)</td><td class="id">—</td></tr>
+        <tr><td class="k">KO2</td><td>1.4</td><td>jak KO1, a także przed uczestnikami: klucz raw ≠ nie-raw, atestacja operacji, sekret PQ w module, jedno logowanie</td><td class="id">DEV-537 · DEV-536 · DEV-538</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="soft">Minimalna wersja firmware jest częścią parametrów ceremonii i sprawdzana w atestacji każdego modułu. Gdy KO2 będzie dostępne, ceremonie KO1 można wyłączyć.</p>
+</section>
+
+<!-- ============================ WNIOSKI ============================ -->
+<section id="wnioski">
+  <div class="sec-head">
+    <p class="eyebrow">Wnioski</p>
+    <h2>Rotacja surowego sekretu działa, ale klucz da się wtedy wyjąć z modułu.</h2>
+  </div>
+  <ol class="findings">
+    <li><b>Pierścień z surowym ECDH nie daje klucza „tylko w HEM".</b> Wymaga kluczy sesji w trybie <code>ECDH_RAW</code>, a wtedy każdy uczestnik jednym wywołaniem <code>crypto/ecdh</code> wyjmie wspólny sekret i policzy klucz wynikowy poza modułem. Klucz sesji ma zostać, wartości pośrednie są jawne, więc da się to zrobić także po czasie.</li>
+    <li><b>To samo da się zrobić samym <code>keymgmt/derive</code></b> <span class="risk">(na 1.3 z zastrzeżeniem — patrz Stan wyżej)</span>. <code>derive</code> zapisuje wynik ECDH jako nowy klucz prywatny X448 w module i oddaje jego klucz publiczny. Para modułów ma więc wspólny klucz, którym robi ECDH z następną parą: drzewo zamiast pierścienia. Bez zmian w firmware.</li>
+    <li><b>Atestacja wystarcza, żeby sprawdzić to zdalnie.</b> Token atestacji mówi, że klucz powstał w module, nie ma trybu raw, moduł nie ma polityki <code>raw_ecdh_enabled</code> i działa na wydaniu produkcyjnym. Atestowane są klucz sesji, każdy klucz roboczy i klucz wynikowy.</li>
+    <li><b>Atestacja mówi „prawdziwy moduł", nie „właściwa osoba".</b> Strona bez kont potrzebuje jednego ludzkiego kroku: link przekazany własnym kanałem i sześć słów odcisku porównanych głosem. Sekret w linku sprawia, że serwer niczego nie czyta i nie wejdzie do składu.</li>
+    <li><b>Dwóch rzeczy protokół nie zamknie.</b> Zmowy dwóch uczestników z tej samej pary drzewa oraz tego, że powstaje N kopii klucza, a nie udziały: każdy moduł używa go sam.</li>
+  </ol>
+
+  <figure class="fig">
+    <div class="fig-frame">
+      <svg class="w-ab" viewBox="0 0 880 228" role="img" aria-label="Porównanie wariantów: w pierścieniu przez granicę modułu wychodzi surowy sekret, w drzewie tylko klucze publiczne">
+        <defs>
+          <marker id="ab-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah"/></marker>
+          <marker id="ab-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah-s"/></marker>
+          <marker id="ab-x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah-x"/></marker>
+        </defs>
+        <!-- A -->
+        <text class="d-ink t13 tb" x="10" y="16">A · pierścień z ECDH_RAW</text>
+        <rect class="d-module" x="10" y="30" width="240" height="186" rx="8"/>
+        <text class="d-muted t10 tm tu" x="24" y="50">MODUŁ</text>
+        <rect class="d-sealed" x="30" y="60" width="200" height="44" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="130" y="79" text-anchor="middle">klucz sesji a</text>
+        <text class="d-sealed-t t10 tm" x="130" y="95" text-anchor="middle">ATT · ECDH_RAW</text>
+        <path class="d-line" d="M130 104V154" marker-end="url(#ab-n)"/>
+        <rect class="d-box" x="30" y="154" width="200" height="44" rx="5"/>
+        <text class="d-ink t11 tm" x="130" y="173" text-anchor="middle">crypto/ecdh(a, Q)</text>
+        <text class="d-muted t10" x="130" y="189" text-anchor="middle">bez alg</text>
+        <text class="d-muted t10 tm tu" x="290" y="50">PRZEGLĄDARKA</text>
+        <path class="d-line-x" d="M230 176H290" marker-end="url(#ab-x)"/>
+        <rect class="d-exposed" x="290" y="154" width="124" height="44" rx="5"/>
+        <text class="d-exposed-t t12 tb" x="352" y="181" text-anchor="middle">surowe Z</text>
+        <path class="d-line-x" d="M352 154V104" marker-end="url(#ab-x)"/>
+        <rect class="d-exposed" x="290" y="60" width="124" height="44" rx="5"/>
+        <text class="d-exposed-t t12 tb" x="352" y="79" text-anchor="middle">HKDF → K</text>
+        <text class="d-exposed-t t10" x="352" y="95" text-anchor="middle">poza modułem</text>
+        <!-- B -->
+        <text class="d-ink t13 tb" x="470" y="16">B · drzewo na derive</text>
+        <rect class="d-module" x="470" y="30" width="240" height="186" rx="8"/>
+        <text class="d-muted t10 tm tu" x="484" y="50">MODUŁ</text>
+        <rect class="d-sealed" x="490" y="58" width="200" height="34" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="590" y="80" text-anchor="middle">klucz sesji · ATT</text>
+        <path class="d-line-s" d="M590 92V116" marker-end="url(#ab-s)"/>
+        <text class="d-sealed-t t10 tm" x="600" y="108">derive</text>
+        <rect class="d-sealed" x="490" y="116" width="200" height="34" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="590" y="138" text-anchor="middle">klucz roboczy</text>
+        <path class="d-line-s" d="M590 150V174" marker-end="url(#ab-s)"/>
+        <text class="d-sealed-t t10 tm" x="600" y="166">derive</text>
+        <rect class="d-root" x="490" y="174" width="200" height="34" rx="5"/>
+        <text class="d-root-t t12 tb" x="590" y="196" text-anchor="middle">klucz wynikowy K</text>
+        <text class="d-muted t10 tm tu" x="750" y="50">PRZEGLĄDARKA</text>
+        <path class="d-line" d="M690 133H750" marker-end="url(#ab-n)"/>
+        <rect class="d-box" x="750" y="116" width="124" height="34" rx="5"/>
+        <text class="d-ink t11" x="812" y="138" text-anchor="middle">klucze publiczne</text>
+        <text class="d-sealed-t t11" x="812" y="178" text-anchor="middle">K nie wychodzi</text>
+      </svg>
+    </div>
+    <figcaption><b>Co przechodzi przez granicę modułu.</b> W wariancie A wychodzi surowy sekret Z, a sól i etykieta HKDF są jawne, więc K da się policzyć w przeglądarce. W wariancie B każdy wynik ECDH zostaje w module jako następny klucz; na zewnątrz idą tylko klucze publiczne.</figcaption>
+  </figure>
+  <p class="soft">Limitu uczestników nie wyznacza kryptografia (16 modułów to 4 rundy i 4 operacje na moduł), tylko ludzie, którzy muszą być jednocześnie online, i 12 godzin życia tokenu. Propozycja: twardy limit 16, domyślnie 3–8.</p>
+</section>
+
+<!-- ============================ FLOW ============================ -->
+<section id="flow">
+  <div class="sec-head">
+    <p class="eyebrow">Flow</p>
+    <h2>Siedem faz: dwie na zebranie składu, jedna dla ludzi, cztery dla modułów.</h2>
+  </div>
+
+  <figure class="fig">
+    <div class="fig-frame">
+      <svg class="w-flow" viewBox="0 0 1200 420" role="img" aria-label="Przebieg ceremonii w siedmiu fazach z podziałem na inicjatora, tablicę serwera i pozostałych uczestników">
+        <defs>
+          <marker id="f1-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah"/></marker>
+          <marker id="f1-x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah-x"/></marker>
+        </defs>
+        <rect class="d-lane" x="0" y="50" width="1200" height="90" rx="5"/>
+        <rect class="d-lane" x="0" y="166" width="1200" height="90" rx="5"/>
+        <rect class="d-lane" x="0" y="282" width="1200" height="90" rx="5"/>
+        <text class="d-ink t12 tb" x="14" y="92">Inicjator</text>
+        <text class="d-muted t10" x="14" y="108">przeglądarka + moduł</text>
+        <text class="d-ink t12 tb" x="14" y="208">Tablica</text>
+        <text class="d-muted t10" x="14" y="224">serwer serwisu</text>
+        <text class="d-ink t12 tb" x="14" y="324">Uczestnicy 2…N</text>
+        <text class="d-muted t10" x="14" y="340">przeglądarka + moduł</text>
+
+        <!-- phase heads -->
+        <text class="d-ink t12 tb" x="212" y="20" text-anchor="middle">0 · Otwarcie</text>
+        <text class="d-muted t10 tm" x="212" y="37" text-anchor="middle">E2 E3</text>
+        <text class="d-ink t12 tb" x="364" y="20" text-anchor="middle">1 · Dołączenie</text>
+        <text class="d-muted t10 tm" x="364" y="37" text-anchor="middle">E5 E2 E4</text>
+        <text class="d-ink t12 tb" x="516" y="20" text-anchor="middle">2 · Odcisk</text>
+        <text class="d-muted t10 tm" x="516" y="37" text-anchor="middle">E6</text>
+        <text class="d-ink t12 tb" x="668" y="20" text-anchor="middle">3 · Rundy</text>
+        <text class="d-muted t10 tm" x="668" y="37" text-anchor="middle">E7</text>
+        <text class="d-ink t12 tb" x="820" y="20" text-anchor="middle">4 · Klucz</text>
+        <text class="d-muted t10 tm" x="820" y="37" text-anchor="middle">E7</text>
+        <text class="d-ink t12 tb" x="972" y="20" text-anchor="middle">5 · Potwierdzenie</text>
+        <text class="d-muted t10 tm" x="972" y="37" text-anchor="middle">E7</text>
+        <text class="d-ink t12 tb" x="1124" y="20" text-anchor="middle">6 · Zapis</text>
+        <text class="d-muted t10 tm" x="1124" y="37" text-anchor="middle">E8</text>
+
+        <!-- 0 -->
+        <rect class="d-sealed" x="149" y="66" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="212" y="91" text-anchor="middle">klucz sesji</text>
+        <text class="d-sealed-t t11" x="212" y="108" text-anchor="middle">+ atestacja</text>
+        <path class="d-line" d="M212 124V182" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="219" y="157">miejsce 1</text>
+        <rect class="d-box" x="149" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="212" y="207" text-anchor="middle">wpuszcza po</text>
+        <text class="d-ink t11" x="212" y="224" text-anchor="middle">atestacji modułu</text>
+        <path class="d-line-x d-dash" d="M275 95H288V327H301" marker-end="url(#f1-x)"/>
+        <text class="d-exposed-t t10" transform="translate(284 211) rotate(-90)" text-anchor="middle">link z sekretem</text>
+
+        <!-- 1 -->
+        <rect class="d-box" x="301" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="364" y="207" text-anchor="middle">trzyma wpisy,</text>
+        <text class="d-ink t11" x="364" y="224" text-anchor="middle">nie czyta ich</text>
+        <path class="d-line" d="M364 298V240" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="357" y="273" text-anchor="end">miejsca 2…N</text>
+        <rect class="d-sealed" x="301" y="298" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="364" y="323" text-anchor="middle">klucz sesji</text>
+        <text class="d-sealed-t t11" x="364" y="340" text-anchor="middle">+ atestacja</text>
+
+        <!-- 2 -->
+        <rect class="d-box" x="453" y="66" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="516" y="91" text-anchor="middle">sprawdza atestacje</text>
+        <text class="d-ink t11" x="516" y="108" text-anchor="middle">pokazuje 6 słów</text>
+        <path class="d-line" d="M516 124V182" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="523" y="157">zgoda</text>
+        <rect class="d-box" x="453" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="516" y="216" text-anchor="middle">zbiera N zgód</text>
+        <path class="d-line" d="M516 298V240" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="523" y="273">zgoda</text>
+        <rect class="d-box" x="453" y="298" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="516" y="323" text-anchor="middle">sprawdza atestacje</text>
+        <text class="d-ink t11" x="516" y="340" text-anchor="middle">pokazuje 6 słów</text>
+        <path class="d-line-x d-dash" d="M453 95H440V327H453" marker-start="url(#f1-x)" marker-end="url(#f1-x)"/>
+        <text class="d-exposed-t t10" transform="translate(436 211) rotate(-90)" text-anchor="middle">6 słów głosem</text>
+
+        <!-- 3 -->
+        <rect class="d-sealed" x="605" y="66" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="668" y="91" text-anchor="middle">derive → węzeł</text>
+        <text class="d-sealed-t t11" x="668" y="108" text-anchor="middle">+ atestacja węzła</text>
+        <path class="d-line" d="M668 124V182" marker-start="url(#f1-n)" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="675" y="157">pub węzła</text>
+        <rect class="d-box" x="605" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="668" y="207" text-anchor="middle">przekazuje</text>
+        <text class="d-ink t11" x="668" y="224" text-anchor="middle">atestacje węzłów</text>
+        <path class="d-line" d="M668 298V240" marker-start="url(#f1-n)" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="675" y="273">pub węzła</text>
+        <rect class="d-sealed" x="605" y="298" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="668" y="323" text-anchor="middle">derive → węzeł</text>
+        <text class="d-sealed-t t11" x="668" y="340" text-anchor="middle">+ atestacja węzła</text>
+
+        <!-- 4 -->
+        <rect class="d-sealed" x="757" y="66" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="820" y="91" text-anchor="middle">derive → K</text>
+        <text class="d-sealed-t t11" x="820" y="108" text-anchor="middle">typ z parametrów</text>
+        <rect class="d-sealed" x="757" y="298" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="820" y="323" text-anchor="middle">derive → K</text>
+        <text class="d-sealed-t t11" x="820" y="340" text-anchor="middle">typ z parametrów</text>
+
+        <!-- 5 -->
+        <rect class="d-sealed" x="909" y="66" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="972" y="91" text-anchor="middle">atestacja K</text>
+        <text class="d-sealed-t t11" x="972" y="108" text-anchor="middle">sprawdza cudze</text>
+        <path class="d-line" d="M972 124V182" marker-start="url(#f1-n)" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="979" y="157">atestacja K</text>
+        <rect class="d-box" x="909" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="972" y="207" text-anchor="middle">przekazuje</text>
+        <text class="d-ink t11" x="972" y="224" text-anchor="middle">N atestacji K</text>
+        <path class="d-line" d="M972 298V240" marker-start="url(#f1-n)" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="979" y="273">atestacja K</text>
+        <rect class="d-sealed" x="909" y="298" width="126" height="58" rx="5"/>
+        <text class="d-sealed-t t11 tb" x="972" y="323" text-anchor="middle">atestacja K</text>
+        <text class="d-sealed-t t11" x="972" y="340" text-anchor="middle">sprawdza cudze</text>
+
+        <!-- 6 -->
+        <rect class="d-box" x="1061" y="66" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="1124" y="91" text-anchor="middle">zapis ceremonii</text>
+        <text class="d-ink t11" x="1124" y="108" text-anchor="middle">plik u uczestnika</text>
+        <path class="d-line" d="M1124 182V124" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="1131" y="157">transkrypt</text>
+        <rect class="d-box" x="1061" y="182" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="1124" y="207" text-anchor="middle">kasuje ceremonię</text>
+        <text class="d-ink t11" x="1124" y="224" text-anchor="middle">po czasie</text>
+        <path class="d-line" d="M1124 240V298" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="1131" y="273">transkrypt</text>
+        <rect class="d-box" x="1061" y="298" width="126" height="58" rx="5"/>
+        <text class="d-ink t11" x="1124" y="323" text-anchor="middle">zapis ceremonii</text>
+        <text class="d-ink t11" x="1124" y="340" text-anchor="middle">plik u uczestnika</text>
+
+        <!-- legend -->
+        <path class="d-line" d="M14 400H46" marker-end="url(#f1-n)"/>
+        <text class="d-soft t10" x="54" y="404">przez tablicę, zaszyfrowane sekretem linku</text>
+        <path class="d-line-x d-dash" d="M318 400H350" marker-end="url(#f1-x)"/>
+        <text class="d-soft t10" x="358" y="404">poza serwisem, własnym kanałem</text>
+        <rect class="d-sealed" x="574" y="393" width="18" height="13" rx="3"/>
+        <text class="d-soft t10" x="600" y="404">operacja w module</text>
+        <rect class="d-box" x="726" y="393" width="18" height="13" rx="3"/>
+        <text class="d-soft t10" x="752" y="404">przeglądarka albo serwer</text>
+      </svg>
+    </div>
+    <figcaption><b>Kto z kim rozmawia.</b> Wszystko, co idzie przez tablicę, jest zaszyfrowane sekretem z linku, więc serwer tylko przekazuje. Dwa przerywane połączenia omijają serwis celowo: link trafia do uczestników własnym kanałem inicjatora, a sześć słów odcisku ludzie porównują głosem. Kody E2–E8 to ekrany z następnej sekcji.</figcaption>
+  </figure>
+
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Faza</th><th>Co się dzieje</th><th>Wywołania modułu</th><th>Ekran</th></tr></thead>
+      <tbody>
+        <tr><td class="k">0 · Otwarcie</td><td>Inicjator ustala parametry, tworzy klucz sesji i atestuje go. Serwer wpuszcza po atestacji modułu.</td><td><code>keymgmt/create</code>, <code>system/config/attestation</code></td><td class="id">E2 E3</td></tr>
+        <tr><td class="k">1 · Dołączenie</td><td>Uczestnik otwiera link, widzi, co ma powstać, tworzy i atestuje własny klucz sesji.</td><td>jak wyżej</td><td class="id">E5 E2 E4</td></tr>
+        <tr><td class="k">2 · Odcisk</td><td>Każdy klient sam sprawdza N−1 atestacji. Sześć słów porównanych głosem; rundy ruszają po N zgodach.</td><td>—</td><td class="id">E6</td></tr>
+        <tr><td class="k">3 · Rundy</td><td>Pary wyprowadzają wspólny klucz roboczy i atestują go; potem pary par.</td><td><code>keymgmt/derive</code>, atestacja węzła</td><td class="id">E7</td></tr>
+        <tr><td class="k">4 · Klucz</td><td>Ostatni <code>derive</code> daje klucz wynikowy z typem, etykietą i opisem z parametrów.</td><td><code>keymgmt/derive</code></td><td class="id">E7</td></tr>
+        <tr><td class="k">5 · Potwierdzenie</td><td>Każdy moduł atestuje klucz wynikowy. Ceremonia jest udana przy N atestacjach tego samego KID.</td><td>atestacja K</td><td class="id">E7</td></tr>
+        <tr><td class="k">6 · Zapis</td><td>Plik z parametrami, atestacjami i skrótami u każdego uczestnika. Serwer kasuje ceremonię.</td><td>—</td><td class="id">E8</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Rundy: wynik ECDH staje się kluczem do następnego ECDH</h3>
+  <figure class="fig">
+    <div class="fig-frame">
+      <svg class="w-tree" viewBox="0 0 760 366" role="img" aria-label="Drzewo kluczy dla pięciu modułów: pary wyprowadzają klucze robocze, na szczycie klucz wynikowy obecny we wszystkich pięciu modułach">
+        <!-- edges -->
+        <path class="d-line-s" d="M70 300 105 252M190 300 155 252M310 300 345 252M430 300 395 252"/>
+        <path class="d-line-s" d="M130 208 225 162M370 208 275 162"/>
+        <path class="d-line-s" d="M250 118 385 74M600 300 465 74"/>
+        <text class="d-sealed-t t10 tm" x="62" y="279" text-anchor="end">derive</text>
+        <text class="d-sealed-t t10 tm" x="160" y="186" text-anchor="end">derive</text>
+        <text class="d-sealed-t t10 tm" x="300" y="94" text-anchor="end">derive</text>
+        <!-- root -->
+        <rect class="d-root" x="340" y="22" width="170" height="52" rx="6"/>
+        <text class="d-root-t t12 tb" x="425" y="44" text-anchor="middle">K · klucz wynikowy</text>
+        <text class="d-root-t t10" x="425" y="61" text-anchor="middle">w modułach 1–5</text>
+        <!-- round 2 -->
+        <rect class="d-box" x="190" y="118" width="120" height="44" rx="5"/>
+        <text class="d-ink t12 tb" x="250" y="137" text-anchor="middle">w1234</text>
+        <text class="d-muted t10" x="250" y="153" text-anchor="middle">w modułach 1–4</text>
+        <!-- round 1 -->
+        <rect class="d-box" x="72" y="208" width="116" height="44" rx="5"/>
+        <text class="d-ink t12 tb" x="130" y="227" text-anchor="middle">w12</text>
+        <text class="d-muted t10" x="130" y="243" text-anchor="middle">w modułach 1, 2</text>
+        <rect class="d-box" x="312" y="208" width="116" height="44" rx="5"/>
+        <text class="d-ink t12 tb" x="370" y="227" text-anchor="middle">w34</text>
+        <text class="d-muted t10" x="370" y="243" text-anchor="middle">w modułach 3, 4</text>
+        <!-- leaves -->
+        <rect class="d-sealed" x="20" y="300" width="100" height="46" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="70" y="320" text-anchor="middle">moduł 1</text>
+        <text class="d-sealed-t t10 tm" x="70" y="336" text-anchor="middle">ATT</text>
+        <rect class="d-sealed" x="140" y="300" width="100" height="46" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="190" y="320" text-anchor="middle">moduł 2</text>
+        <text class="d-sealed-t t10 tm" x="190" y="336" text-anchor="middle">ATT</text>
+        <rect class="d-sealed" x="260" y="300" width="100" height="46" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="310" y="320" text-anchor="middle">moduł 3</text>
+        <text class="d-sealed-t t10 tm" x="310" y="336" text-anchor="middle">ATT</text>
+        <rect class="d-sealed" x="380" y="300" width="100" height="46" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="430" y="320" text-anchor="middle">moduł 4</text>
+        <text class="d-sealed-t t10 tm" x="430" y="336" text-anchor="middle">ATT</text>
+        <rect class="d-sealed" x="550" y="300" width="100" height="46" rx="5"/>
+        <text class="d-sealed-t t12 tb" x="600" y="320" text-anchor="middle">moduł 5</text>
+        <text class="d-sealed-t t10 tm" x="600" y="336" text-anchor="middle">ATT</text>
+        <!-- level labels -->
+        <text class="d-muted t10 tm tu" x="672" y="52">RUNDA 3</text>
+        <text class="d-muted t10 tm tu" x="672" y="144">RUNDA 2</text>
+        <text class="d-muted t10 tm tu" x="672" y="234">RUNDA 1</text>
+        <text class="d-muted t10 tm tu" x="672" y="320">KLUCZE</text>
+        <text class="d-muted t10 tm tu" x="672" y="334">SESJI</text>
+      </svg>
+    </div>
+    <figcaption><b>Każda kreska to <code>derive</code> w module na jej dolnym końcu</b>, z kluczem publicznym rodzeństwa jako partnerem. Moduły 1 i 2 dostają ten sam klucz prywatny w12; tym kluczem robią ECDH z kluczem publicznym w34. Moduł 5 nie ma pary, więc wchodzi dopiero w rundzie 3. Nigdzie nie ma <code>crypto/ecdh</code>.</figcaption>
+  </figure>
+
+  <div class="tw mid">
+    <table>
+      <thead><tr><th>N</th><th>Rundy, drzewo</th><th>derive na moduł</th><th>Rundy, pierścień</th><th>Surowe ECDH łącznie, pierścień</th></tr></thead>
+      <tbody>
+        <tr><td>2</td><td>1</td><td>1</td><td>1</td><td>0</td></tr>
+        <tr><td>3</td><td>2</td><td>2</td><td>2</td><td>3</td></tr>
+        <tr><td>5</td><td>3</td><td>3</td><td>4</td><td>15</td></tr>
+        <tr><td>8</td><td>3</td><td>3</td><td>7</td><td>48</td></tr>
+        <tr><td>16</td><td>4</td><td>4</td><td>15</td><td>224</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================ EKRANY ============================ -->
+<section id="ekrany">
+  <div class="sec-head">
+    <p class="eyebrow">Ekrany</p>
+    <h2>Dziewięć ekranów, a nagłówek każdego mówi, co jest teraz prawdą.</h2>
+    <p class="soft">Styl według <code>encedo-manager/design/STYLE.md</code>. Teksty interfejsu po angielsku, jak w Managerze.</p>
+  </div>
+
+  <figure class="fig">
+    <div class="fig-frame">
+      <svg class="w-screens" viewBox="0 0 1112 250" role="img" aria-label="Mapa ekranów: ścieżka inicjatora i ścieżka uczestnika łączą się na ekranie miejsc, potem odcisk, rundy i wynik albo zatrzymanie">
+        <defs>
+          <marker id="f4-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah"/></marker>
+          <marker id="f4-x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-ah-x"/></marker>
+        </defs>
+        <text class="d-muted t10 tm tu" x="176" y="22">INICJATOR</text>
+        <text class="d-muted t10 tm tu" x="176" y="240">UCZESTNIK</text>
+        <!-- row A -->
+        <rect class="d-box" x="20" y="34" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="82" y="52" text-anchor="middle">E1</text>
+        <text class="d-ink t12 tb" x="82" y="69" text-anchor="middle">Start</text>
+        <rect class="d-box" x="176" y="34" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="238" y="52" text-anchor="middle">E2</text>
+        <text class="d-ink t12 tb" x="238" y="69" text-anchor="middle">Moduł</text>
+        <rect class="d-box" x="332" y="34" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="394" y="52" text-anchor="middle">E3</text>
+        <text class="d-ink t12 tb" x="394" y="69" text-anchor="middle">Nowa ceremonia</text>
+        <!-- row B -->
+        <rect class="d-box" x="176" y="170" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="238" y="188" text-anchor="middle">E5</text>
+        <text class="d-ink t12 tb" x="238" y="205" text-anchor="middle">Zaproszenie</text>
+        <rect class="d-box" x="332" y="170" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="394" y="188" text-anchor="middle">E2</text>
+        <text class="d-ink t12 tb" x="394" y="205" text-anchor="middle">Moduł</text>
+        <!-- mid -->
+        <rect class="d-box" x="500" y="102" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="562" y="120" text-anchor="middle">E4</text>
+        <text class="d-ink t12 tb" x="562" y="137" text-anchor="middle">Miejsca</text>
+        <rect class="d-box" x="656" y="102" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="718" y="120" text-anchor="middle">E6</text>
+        <text class="d-ink t12 tb" x="718" y="137" text-anchor="middle">Odcisk</text>
+        <rect class="d-box" x="812" y="102" width="124" height="46" rx="5"/>
+        <text class="d-muted t10 tm" x="874" y="120" text-anchor="middle">E7</text>
+        <text class="d-ink t12 tb" x="874" y="137" text-anchor="middle">Rundy</text>
+        <rect class="d-sealed" x="968" y="102" width="124" height="46" rx="5"/>
+        <text class="d-sealed-t t10 tm" x="1030" y="120" text-anchor="middle">E8</text>
+        <text class="d-sealed-t t12 tb" x="1030" y="137" text-anchor="middle">Zapieczętowano</text>
+        <rect class="d-exposed" x="734" y="186" width="124" height="46" rx="5"/>
+        <text class="d-exposed-t t10 tm" x="796" y="204" text-anchor="middle">E9</text>
+        <text class="d-exposed-t t12 tb" x="796" y="221" text-anchor="middle">Zatrzymano</text>
+        <!-- arrows -->
+        <path class="d-line" d="M144 57H176" marker-end="url(#f4-n)"/>
+        <path class="d-line" d="M300 57H332" marker-end="url(#f4-n)"/>
+        <path class="d-line" d="M456 57H478V118H500" marker-end="url(#f4-n)"/>
+        <path class="d-line" d="M82 80V193H176" marker-end="url(#f4-n)"/>
+        <text class="d-soft t10" x="90" y="150">ma link</text>
+        <path class="d-line" d="M300 193H332" marker-end="url(#f4-n)"/>
+        <path class="d-line" d="M456 193H478V132H500" marker-end="url(#f4-n)"/>
+        <path class="d-line" d="M624 125H656" marker-end="url(#f4-n)"/>
+        <text class="d-soft t10" x="640" y="94" text-anchor="middle">N miejsc</text>
+        <path class="d-line" d="M780 125H812" marker-end="url(#f4-n)"/>
+        <text class="d-soft t10" x="796" y="94" text-anchor="middle">N zgód</text>
+        <path class="d-line" d="M936 125H968" marker-end="url(#f4-n)"/>
+        <text class="d-soft t10" x="952" y="94" text-anchor="middle">N atestacji K</text>
+        <path class="d-line-x" d="M718 148V209H734" marker-end="url(#f4-x)"/>
+        <path class="d-line-x" d="M874 148V209H858" marker-end="url(#f4-x)"/>
+      </svg>
+    </div>
+    <figcaption><b>Dwie ścieżki, jeden stół.</b> Inicjator przechodzi przez formularz ceremonii, uczestnik przez zaproszenie; od ekranu miejsc wszyscy widzą to samo. Dalej prowadzą tylko warunki zbiorowe: N zajętych miejsc, N zgód, N atestacji klucza. Z odcisku i z rund ceremonia może przejść do zatrzymania.</figcaption>
+  </figure>
+
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Zasada z Managera</th><th>Jak działa tutaj</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Zielony = w module, rdzawy = oddane hostowi</td><td>Zielone: atestowany klucz sesji, zgodny odcisk, klucz wynikowy w module. Rdzawe: link-zaproszenie (sekret żyjący na hoście), moduł odrzucony, niezgodność, ceremonia zatrzymana. Nic innego nie dostaje koloru.</td></tr>
+        <tr><td class="k">Nagłówek to zdanie o stanie</td><td>„Four of five modules are seated.", „Round 2 of 3 is running.", „The same key is now sealed in five modules."</td></tr>
+        <tr><td class="k">Mono = wartość dosłowna</td><td>Numer seryjny modułu, KID (zawsze całe 32 znaki), scope, typ klucza, słowa odcisku, link.</td></tr>
+        <tr><td class="k">Pole bajtowe nie jest dekodowane</td><td>Opis klucza pokazany jako base64 z licznikiem bajtów.</td></tr>
+        <tr><td class="k">Nazwij koszt</td><td>Każdy ekran, który coś zostawia w module albo coś wynosi, mówi co i na jak długo.</td></tr>
+        <tr><td class="k">Powiedz, czego nie zrobiono</td><td>Zatrzymana ceremonia mówi, w której rundzie, przez które miejsce i co zostało w module.</td></tr>
+        <tr><td class="k">Kontrolki mówią, co się stanie</td><td>„Make the session key", „The words match", „Stop the ceremony". Nie „Next", nie „OK".</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Ekran po ekranie</h3>
+  <div class="cards">
+    <div class="card">
+      <div class="card-head"><span>E1 · Start</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">One key, made together, sealed in every module.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Trzy kroki: Connect your module. Seat the others. Compare six words, then run the rounds.</dd></div>
+          <div><dt>Akcje</dt><dd>Open a ceremony · I have a link</dd></div>
+          <div><dt>Koszt</dt><dd>Everyone at once. Every module holds the whole key: copies, not shares. The server passes sealed messages and cannot read them.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E2 · Moduł</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">The module is genuine and keeps its secrets.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Karta logowania jak w Managerze, potem werdykt i siatka stanu: Genuine, Assurance, Firmware, Raw ECDH, Signed in, Clock. Jedna linia mono z tym, o co strona prosi: <code>keymgmt:gen</code> i <code>keymgmt:use:&lt;session key&gt;</code>.</dd></div>
+          <div><dt>Odmowy (rdzawe)</dt><dd>„This module hands out raw shared secrets. It cannot take a seat." · „This module runs a development build." · „The module could not be checked. attest.encedo.com did not answer." · „This module is an EPA. The ceremony takes PPA modules only."</dd></div>
+          <div><dt>Pod spodem</dt><dd>Logowanie, atestacja modułu, weryfikacja łańcucha certyfikatów.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E3 · Nowa ceremonia</span><span class="v">inicjator</span></div>
+      <div class="card-body">
+        <p class="say">Nothing is made until every module has answered.</p>
+        <dl>
+          <div><dt>Formularz</dt><dd>Modules 2–16. Resulting key: typ i użycie. Label: 1–64 znaków ASCII. Description: do 128 B, base64 z licznikiem. Session key: <code>CURVE448</code> albo <code>SECP521R1</code>. Accept: PPA only albo PPA and EPA. Open for: 1–12 h.</dd></div>
+          <div><dt>Akcja</dt><dd>Make the session key and open the ceremony</dd></div>
+          <div><dt>Koszt</dt><dd>What stays in your module: klucz sesji, klucze robocze, nowy klucz. What the others will see: numer modułu, firmware, sposób logowania.</dd></div>
+          <div><dt>Ostrzeżenia</dt><dd>Typ HMAC: moduł wydaje bajty wyprowadzone z klucza. Tryb <code>ECDH_RAW</code> klucza wynikowego: rdzawa linia.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E4 · Miejsca</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">Two of five modules are seated.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Karta zaproszenia z rdzawym akcentem: link, kod QR, „The part after # never reaches the server." Tabela miejsc: moduł, podana nazwa, poziom, sposób logowania, stan.</dd></div>
+          <div><dt>Szczegół</dt><dd>Wiersz otwiera się pod sobą: pełny wynik sprawdzenia atestacji punkt po punkcie. Odrzucony moduł jest wymieniony z powodem.</dd></div>
+          <div><dt>Koszt</dt><dd>Whoever holds this link and a genuine module can take a seat.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E5 · Zaproszenie</span><span class="v">uczestnik</span></div>
+      <div class="card-body">
+        <p class="say">You are asked to make a key with four other modules.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Siatka: Resulting key, Label, Description, Modules, Opened by, Open until. Notatka: „The module that opened this ceremony is genuine. Who holds it, only you can tell."</dd></div>
+          <div><dt>Akcje</dt><dd>Connect my module · Decline</dd></div>
+          <div><dt>Koszt</dt><dd>What joining leaves in your module. What you cannot undo: klucza nie da się cofnąć z cudzych modułów.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E6 · Odcisk</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">Five modules are seated. Compare the words before anyone goes on.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Sześć ponumerowanych słów w mono, bez koloru. Drzewo z parami: „You are paired with seat 2." Rząd „Matched by".</dd></div>
+          <div><dt>Akcje</dt><dd>The words match · Stop the ceremony (rdzawy, kończy dla wszystkich)</dd></div>
+          <div><dt>Koszt</dt><dd>The modules prove they are genuine. They cannot prove whose they are.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E7 · Rundy</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">Round 2 of 3 is running.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Drzewo ceremonii na żywo, pasek rund, dziennik w mono: jedna linia na zdarzenie. Pod koniec nagłówek „The modules are signing the new key."</dd></div>
+          <div><dt>Akcja</dt><dd>Stop the ceremony</dd></div>
+          <div><dt>Koszt</dt><dd>Keep this page open. Your module is doing its part.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E8 · Zapieczętowano</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say">The same key is now sealed in five modules.</p>
+        <dl>
+          <div><dt>Treść</dt><dd>Siatka: Key ID, Type, Label, Made, Rounds, Attested by. Tabela „In your module" i ślad od klucza wynikowego do klucza sesji.</dd></div>
+          <div><dt>Akcje</dt><dd>Download the ceremony record · Remove the working keys (osobny, krótki token <code>keymgmt:del</code>)</dd></div>
+          <div><dt>Koszt</dt><dd>It is a copy in each module, not a share. It cannot be taken back from a module that is lost.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span>E9 · Zatrzymano</span><span class="v">wszyscy</span></div>
+      <div class="card-body">
+        <p class="say risk">The ceremony stopped in round 2. No key was made.</p>
+        <dl>
+          <div><dt>Powód, jedno zdanie</dt><dd>„Seat 4 announced a public key that seat 3 did not compute." · „Seat 5 left before its module attested the key." · „The ceremony ran out of time."</dd></div>
+          <div><dt>Treść</dt><dd>Tabela tego, co faktycznie zostało w module.</dd></div>
+          <div><dt>Akcje</dt><dd>Remove what was left · Open a new ceremony</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <h3>Trzy ekrany w szkicu</h3>
+  <div class="sketches">
+    <div class="sketch">
+      <p class="sketch-tag">Szkic E4 · dane przykładowe</p>
+      <p class="eyebrow">Seats</p>
+      <p class="say">Two of five modules are seated.</p>
+      <div class="card invite">
+        <div class="card-head"><span>Invitation</span><span>open for 11 h 42 min</span></div>
+        <div class="card-body">
+          <div class="blob">https://keys.encedo.com/c/9f2c41d07a6be35c8e1b04d7a2f6c390#Qm3xV7…</div>
+          <div class="row"><span class="button exposed">Copy the link</span><span class="note">The part after # never reaches the server.</span></div>
+        </div>
+      </div>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Seat</th><th>Module</th><th>Says</th><th>State</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="mono">#0123608db27b9997ee</td><td>Ann</td><td><span class="pill sealed"><i></i>Attested</span></td></tr>
+            <tr><td>2</td><td class="mono">#01236a11c09d4470ee</td><td>Bartek</td><td><span class="pill sealed"><i></i>Attested</span></td></tr>
+            <tr><td>3</td><td class="mono">—</td><td>—</td><td><span class="pill"><i></i>Waiting</span></td></tr>
+            <tr><td>—</td><td class="mono">#0123aa07e5d21c33ee</td><td>—</td><td><span class="pill exposed"><i></i>Refused: raw ECDH</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sketch">
+      <p class="sketch-tag">Szkic E6 · dane przykładowe</p>
+      <p class="eyebrow">Fingerprint</p>
+      <p class="say">Five modules are seated. Compare the words before anyone goes on.</p>
+      <div class="card lifted">
+        <div class="card-body">
+          <div class="words">
+            <span><b>1</b>copper</span><span><b>2</b>lantern</span><span><b>3</b>orbit</span>
+            <span><b>4</b>walnut</span><span><b>5</b>static</span><span><b>6</b>meadow</span>
+          </div>
+          <p class="soft">Read them aloud on a call. All five people should hear the same six words. If one differs, stop.</p>
+          <div class="row"><span class="button">The words match</span><span class="button exposed">Stop the ceremony</span></div>
+        </div>
+      </div>
+      <p class="note">You are paired with seat 2: Bartek, #01236a11c09d4470ee.</p>
+      <div class="row"><span class="pill sealed"><i></i>1 Ann</span><span class="pill sealed"><i></i>2 Bartek</span><span class="pill"><i></i>3</span><span class="pill"><i></i>4</span><span class="pill"><i></i>5</span></div>
+    </div>
+
+    <div class="sketch">
+      <p class="sketch-tag">Szkic E8 · dane przykładowe</p>
+      <p class="eyebrow">Record</p>
+      <p class="say">The same key is now sealed in five modules.</p>
+      <div class="card">
+        <dl class="status-grid">
+          <div><dt>Key ID</dt><dd class="mono">0d938a360bd948fe58b08e41c90bd158</dd></div>
+          <div><dt>Type</dt><dd>AES256</dd></div>
+          <div><dt>Label</dt><dd>Backup KEK</dd></div>
+          <div><dt>Made</dt><dd>26 Nov 2026, 12:41</dd></div>
+          <div><dt>Rounds</dt><dd>3</dd></div>
+          <div><dt>Attested by</dt><dd>5 of 5 modules</dd></div>
+        </dl>
+        <p class="status-note">Each module has signed that it holds this key. No copy exists outside them.</p>
+      </div>
+      <div class="tw">
+        <table>
+          <thead><tr><th>In your module</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">KO session 9f2c…</td><td>session key, kept</td></tr>
+            <tr><td class="mono">KO node 9f2c… (1,2)</td><td>working key, not needed</td></tr>
+            <tr><td class="mono">KO node 9f2c… (1..4)</td><td>working key, not needed</td></tr>
+            <tr><td class="mono">Backup KEK</td><td>the new key: derived, no ATT</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row"><span class="button">Download the ceremony record</span><span class="button plain">Remove the working keys</span></div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>Drzewo ceremonii jako figura interfejsu</h3>
+      <p class="soft">Ta sama figura trzy razy: na E6 pokazuje pary, na E7 przebieg, na E8 wynik.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Stan</th><th>Wygląd</th></tr></thead>
+          <tbody>
+            <tr><td class="k">Czeka</td><td>Obrys neutralny, tekst przygaszony</td></tr>
+            <tr><td class="k">Liczy się</td><td>Obrys zielony, przerywany, bez wypełnienia</td></tr>
+            <tr><td class="k">W module</td><td>Zielone wypełnienie i obrys</td></tr>
+            <tr><td class="k">Niezgodność</td><td>Rdzawe wypełnienie, tylko na węźle, na którym stanęło</td></tr>
+            <tr><td class="k">Twoja ścieżka</td><td>Grubsza linia od twojego liścia do korzenia: waga, nie kolor</td></tr>
+            <tr><td class="k">Wąski ekran</td><td>Lista rund: „Round 1: seats 1 + 2 · seats 3 + 4"</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h3>Stany ceremonii</h3>
+      <p class="soft">Zamknięcie karty gubi token, nie miejsce. W trakcie rund nieobecność zatrzymuje ceremonię.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Stan</th><th>Ekran</th><th>Wyjście</th></tr></thead>
+          <tbody>
+            <tr><td class="id">open</td><td>E4</td><td>N miejsc → seated; czas → stopped</td></tr>
+            <tr><td class="id">seated</td><td>E6</td><td>N zgód → running; „Stop" → stopped</td></tr>
+            <tr><td class="id">running</td><td>E7</td><td>koniec rund → confirming; niezgodność → stopped</td></tr>
+            <tr><td class="id">confirming</td><td>E7</td><td>N atestacji → sealed; brak którejś → stopped</td></tr>
+            <tr><td class="id">sealed</td><td>E8</td><td>—</td></tr>
+            <tr><td class="id">stopped</td><td>E9</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <h3>Komunikaty błędów mówią, co się stało i co dalej</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Sytuacja</th><th>Tekst</th></tr></thead>
+      <tbody>
+        <tr><td>Moduł odpowiada 409, magazyn kluczy pełny</td><td>„The module has no room for another key. Remove a key in the Manager and try again."</td></tr>
+        <tr><td>Moduł odpowiada 412 (CORS)</td><td>„The module does not accept this site. Add keys.encedo.com to its allowed origins in the Manager."</td></tr>
+        <tr><td>Token wygasł w trakcie</td><td>„The module signed you out. Unlock it again; your seat is kept."</td></tr>
+        <tr><td>Wszystkie miejsca zajęte</td><td>„Every seat is taken. If one of them should be yours, tell the person who sent the link."</td></tr>
+        <tr><td>Link bez części po #</td><td>„This link is incomplete. Ask for it again and copy all of it."</td></tr>
+        <tr><td>Telefon odrzucił</td><td>„The phone declined the request."</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Czego interfejs celowo nie robi</h3>
+  <ul>
+    <li>Nie pokazuje wyniku sprawdzenia atestacji jako samej zielonej kropki: każdy punkt da się rozwinąć.</li>
+    <li>Nie ukrywa odrzuconych modułów ani powodu zatrzymania.</li>
+    <li>Nie pozwala pominąć odcisku: bez N potwierdzeń rundy nie ruszą.</li>
+    <li>Nie prosi o scope'y na zapas; usuwanie kluczy roboczych to osobna, jawna zgoda.</li>
+    <li>Nie przechowuje tokenu ani hasła poza pamięcią karty.</li>
+    <li>Nie udaje, że serwis jest potrzebny po ceremonii: zapis jest plikiem u uczestnika.</li>
+  </ul>
+</section>
+
+<!-- ============================ PROTOKÓŁ ============================ -->
+<section id="protokol">
+  <div class="sec-head">
+    <p class="eyebrow">Protokół</p>
+    <h2>Każdy krok to derive, a każdy klucz po drodze jest atestowany.</h2>
+    <p class="soft">Wszystko poniżej działa na dzisiejszym API. Zachowanie modułu pochodzi z referencji FW 1.3.x.</p>
+  </div>
+
+  <h3>Cel</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>#</th><th>Właściwość</th><th>Znaczenie</th></tr></thead>
+      <tbody>
+        <tr><td class="id">G1</td><td class="k">Tylko HEM</td><td>K nigdy nie istnieje poza modułem: ani u serwera, ani w przeglądarce uczestnika</td></tr>
+        <tr><td class="id">G2</td><td class="k">Tylko atestowane klucze</td><td>Wkład do K wnoszą wyłącznie klucze wygenerowane w module, co każdy uczestnik sprawdza sam</td></tr>
+        <tr><td class="id">G3</td><td class="k">Wspólny wkład</td><td>Nikt nie wybiera K; zależy on od klucza sesji każdego modułu</td></tr>
+        <tr><td class="id">G4</td><td class="k">Zgodność</td><td>Albo wszystkie N modułów mają ten sam K, albo ceremonia jest nieudana</td></tr>
+        <tr><td class="id">G5</td><td class="k">Ślepy serwer</td><td>Serwer pośredniczy, ale nie podsłucha, nie podmieni uczestnika i nie wejdzie do składu</td></tr>
+        <tr><td class="id">G6</td><td class="k">Ślad</td><td>Klucz sesji zostaje w module; K jest kluczem pochodnym bez ATT, z udokumentowaną drogą do klucza sesji</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="soft">Poza zakresem: podział klucza. To jest replikacja, każdy moduł ma cały K.</p>
+
+  <h3>Fakty z API, na których protokół stoi</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Fakt</th><th>Konsekwencja</th></tr></thead>
+      <tbody>
+        <tr><td><code>keymgmt/create</code> robi klucz z RNG modułu z flagą <code>ATT</code>; <code>CURVE448</code> dostaje <code>ATT,PKEY,ECDH</code></td><td>Klucz sesji to X448 z <code>create</code>, bez <code>mode</code></td></tr>
+        <tr><td><code>keymgmt/derive</code>: ECDH(<code>kid</code>, <code>pubkey</code>) → HKDF-SHA512 z solą i info <code>encedo-derive:v1:&lt;typ&gt;</code> → nowy klucz zapisany w module, bez <code>ATT</code></td><td>Sekret ECDH nie musi wychodzić z modułu, żeby powstał z niego klucz</td></tr>
+        <tr><td>Celem <code>derive</code> może być <code>CURVE448</code> z <code>PKEY,ECDH</code>, a <code>return_pubkey</code> zwraca klucz publiczny</td><td>Wynik ECDH może sam stać się kluczem prywatnym do następnego ECDH</td></tr>
+        <tr><td>Surowy sekret tylko przy polityce <code>raw_ecdh_enabled</code> albo dla klucza <code>ECDH_RAW</code>; inaczej 403</td><td>Bez tych dwóch rzeczy Z nie opuszcza modułu</td></tr>
+        <tr><td><code>hkdf_ctx</code> zaczynające się od <code>encedo-</code> daje 400</td><td>Host nie odtworzy HKDF z <code>derive</code> przez <code>crypto/ecdh</code></td></tr>
+        <tr><td>Atestacja z <code>kid</code>: typ, <code>modes</code>, <code>properties.privatekey</code>, <code>properties.derived</code>, klucz publiczny, etykieta i opis; <code>device.policy</code>, <code>assurance</code>, <code>fw_cid</code>; <code>auth.org</code></td><td>Zdalnie widać: klucz z modułu, bez trybu raw, moduł bez polityki raw, wydanie produkcyjne</td></tr>
+        <tr><td><code>nonce</code> 32–64 B i <code>aud</code> trafiają do tokenu bez zmian</td><td>Atestację da się związać z ceremonią i ze stanem transkryptu</td></tr>
+        <tr><td>Atestacja z <code>kid</code> wymaga scope dokładnie <code>keymgmt:use:&lt;kid&gt;</code></td><td>KID nie jest znany przed utworzeniem klucza, więc po każdym nowym kluczu potrzebny jest nowy token</td></tr>
+        <tr><td>KID to 16 B SHA-1 klucza publicznego, a dla symetrycznych SHA-1 sekretu</td><td>Ten sam klucz ma ten sam KID w każdym module</td></tr>
+        <tr><td><code>KEY_DERIVE</code> w logu: nowy KID i KID rodzica; log podpisany Ed25519</td><td>Ślad na rodzica</td></tr>
+        <tr><td>Token: do 8 scope'ów, najwyżej 12 h, nieważny po restarcie; <code>org</code> to adres strony logowania</td><td>Okno ceremonii do 12 h; widać, z jakiej strony się logowano</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Wariant A: pierścień z surowym ECDH</h3>
+  <p>Każdy moduł ma klucz sesji w trybie <code>ECDH_RAW</code>. Pozostali po kolei mnożą punkt przez swój skalar, aż dla każdego uczestnika powstanie iloczyn wszystkich skalarów poza jego własnym. Ostatni krok to <code>derive</code> z kluczem sesji. Działa na dzisiejszym API, a bezpośrednim rodzicem K jest klucz sesji. Cztery rzeczy się nie zgadzają:</p>
+  <ol>
+    <li><b>Każdy uczestnik może wyjąć K.</b> Moduł nie odróżnia kroku pośredniego od ostatniego. Atestacja pokaże flagę <code>ECDH_RAW</code>, ale tego nie zatrzyma.</li>
+    <li><b>To jest trwałe.</b> Klucz sesji zostaje, wartości pośrednie przeszły przez serwer i przeglądarki. Każdy późniejszy token do klucza sesji na jednym z N modułów odtwarza K.</li>
+    <li><b>Wartości pośrednich nie da się atestować.</b> Punkt podawany dalej jest liczbą z przeglądarki.</li>
+    <li><b>Skala.</b> N−1 rund po kolei; jeden nieobecny blokuje łańcuch.</li>
+  </ol>
+
+  <h3>Wariant B: drzewo kluczy pochodnych</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Kto</th><th>Co robi</th><th>Czemu ufa</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Moduł HEM</td><td>Generuje, wyprowadza, atestuje</td><td>Kotwica zaufania</td></tr>
+        <tr><td class="k">Klient w przeglądarce</td><td>Rozmawia z własnym modułem i z tablicą, sprawdza cudze atestacje, liczy skróty</td><td>Własnemu modułowi; cudzym tylko po atestacji</td></tr>
+        <tr><td class="k">Tablica</td><td>Przechowuje i rozsyła wiadomości; wpuszcza tylko posiadaczy modułu</td><td>Niczemu; sama nie jest zaufana</td></tr>
+        <tr><td class="k">attest.encedo.com</td><td>Łańcuch certyfikatów, odwołania, poziom hard albo soft</td><td>Kotwica PKI Encedo</td></tr>
+        <tr><td class="k">Kanał poza serwisem</td><td>Przekazanie linku; porównanie odcisku głosem</td><td>Jedyne miejsce, gdzie moduł łączy się z osobą</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="two">
+    <div>
+      <h4>Sekret linku</h4>
+      <p>Link ma postać <code>https://serwis/c/&lt;cid&gt;#&lt;t&gt;</code>. Przeglądarka nie wysyła części po <code>#</code> do serwera. Każda wiadomość na tablicy jest zaszyfrowana i uwierzytelniona kluczem wyprowadzonym z <code>t</code>.</p>
+      <p>Serwer widzi szyfrogramy, numery miejsc i czasy. Może gubić, opóźniać albo powtarzać. Jedyna bramka: otwarcie ceremonii i zajęcie miejsca wymagają atestacji modułu na <code>nonce</code> wydany przez serwer. To cała autoryzacja, bez kont.</p>
+    </div>
+    <div>
+      <h4>Skróty transkryptu</h4>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Skrót</th><th>Z czego</th><th>Do czego</th></tr></thead>
+          <tbody>
+            <tr><td class="id">TH0</td><td>parametry</td><td>nonce atestacji klucza sesji</td></tr>
+            <tr><td class="id">TH1</td><td>TH0 + N wpisów miejsc</td><td>odcisk; sole węzłów</td></tr>
+            <tr><td class="id">TH2</td><td>TH1 + klucze publiczne węzłów</td><td>sól korzenia; nonce atestacji K</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="soft">Sól każdego <code>derive</code> zawiera skrót transkryptu. Kto widzi inny skład albo inny węzeł, dostaje inny klucz.</p>
+    </div>
+  </div>
+
+  <h4>Parametry ceremonii</h4>
+  <div class="tw mid">
+    <table>
+      <thead><tr><th>Pole</th><th>Treść</th></tr></thead>
+      <tbody>
+        <tr><td class="id">cid, n</td><td>Identyfikator (16 losowych bajtów), liczba miejsc</td></tr>
+        <tr><td class="id">session</td><td>Typ klucza sesji: <code>CURVE448</code> (domyślnie) albo <code>SECP521R1</code></td></tr>
+        <tr><td class="id">result</td><td>Typ klucza wynikowego, użycie, etykieta (1–64 ASCII), opis (do 128 B)</td></tr>
+        <tr><td class="id">accept</td><td>Dopuszczone poziomy, minimalne firmware, opcjonalnie zamknięta lista modułów</td></tr>
+        <tr><td class="id">origin, opened, expires</td><td>Adres serwisu, czas otwarcia, czas wygaśnięcia (do 12 h)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>Przebieg w szczegółach</h4>
+  <ol>
+    <li><b>Otwarcie.</b> Klient losuje <code>cid</code> i sekret linku, składa parametry. Token z <code>keymgmt:gen</code>, potem <code>create</code> klucza sesji z etykietą <code>KO session</code> i znacznikiem ceremonii w opisie. Drugi token z <code>keymgmt:use</code> dla tego klucza. Atestacja klucza sesji z <code>aud = ko1:&lt;cid&gt;</code> i <code>nonce</code> policzonym z TH0 i klucza publicznego.</li>
+    <li><b>Dołączenie.</b> Klient uczestnika odszyfrowuje parametry, pokazuje, co ma powstać, sprawdza atestację inicjatora i powtarza te same kroki na własnym module.</li>
+    <li><b>Zamknięcie składu.</b> Przy N wpisach każdy klient sprawdza N−1 cudzych atestacji, liczy TH1 i pokazuje sześć słów oraz drzewo. Rundy ruszają po N zgodach.</li>
+    <li><b>Rundy.</b> Drzewo jest lewostronnie zrównoważone nad miejscami 1..N; węzły tej samej wysokości liczą się równolegle. Każdy członek poddrzewa robi <code>derive</code> ze swoim kluczem i kluczem publicznym rodzeństwa, z solą policzoną z TH1 i obu kluczy publicznych. Nowy klucz roboczy jest od razu atestowany, a jego klucz publiczny jest przyjmowany tylko z atestacji modułów ze składu.</li>
+    <li><b>Klucz wynikowy.</b> Ostatni <code>derive</code> ma typ, użycie, etykietę i opis z parametrów oraz sól z TH2. KID jest jednakowy we wszystkich modułach.</li>
+    <li><b>Potwierdzenie.</b> Każdy moduł atestuje K z <code>nonce</code> policzonym z TH2 i KID. Ceremonia jest udana, gdy klient ma N atestacji tego samego KID, każdą podpisaną kluczem atestacyjnym z wpisu danego miejsca.</li>
+    <li><b>Zapis.</b> Plik z parametrami, wpisami miejsc, atestacjami węzłów i K oraz skrótami. Da się go sprawdzić bez serwisu.</li>
+  </ol>
+  <p class="soft">Atestacja kluczy roboczych sprawia, że podszycie się i rozdzielenie grupy wychodzą w rundzie, w której powstały, z dowodem, który moduł co podpisał. Nie mówi, z czego klucz wyprowadzono, więc zmowa pary zostaje do czasu zmiany F1.</p>
+
+  <h4>Kiedy klucz sesji jest dopuszczony</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>#</th><th>Sprawdzenie</th><th>Po co</th></tr></thead>
+      <tbody>
+        <tr><td class="id">1</td><td>Podpis ES256 kluczem z nagłówka; <code>aud</code> i <code>nonce</code> zgodne</td><td>Token jest dla tej ceremonii i tego klucza</td></tr>
+        <tr><td class="id">2</td><td>Certyfikat modułu w łańcuchu do przypiętego Encedo Root, nieodwołany; poziom z weryfikacji ścieżki, nie z tokenu</td><td>Prawdziwy moduł</td></tr>
+        <tr><td class="id">3</td><td><code>device.fw_cid</code> obecny; bez własnej listy wydań</td><td>Build R&amp;D nie ma tego pola, a ma zrzut pamięci</td></tr>
+        <tr><td class="id">4</td><td><code>device.policy</code> nie zawiera <code>raw_ecdh_enabled</code></td><td>Inaczej surowe Z wychodzi dla każdego klucza ECDH</td></tr>
+        <tr><td class="id">5</td><td>Typ zgodny z parametrami; <code>modes</code> to dokładnie <code>["ECDH"]</code></td><td>Bez <code>ECDH_RAW</code></td></tr>
+        <tr><td class="id">6</td><td><code>privatekey = true</code>, <code>derived = false</code></td><td>Klucz z RNG modułu, nie pochodny i nie import</td></tr>
+        <tr><td class="id">7</td><td>Klucz publiczny zgodny z wpisem miejsca; opis ze znacznikiem ceremonii</td><td>Atest dotyczy tego klucza</td></tr>
+        <tr><td class="id">8</td><td>Moduł nie powtarza się w składzie; przy zamkniętej liście jest na niej</td><td>Jeden moduł, jedno miejsce</td></tr>
+        <tr><td class="id">9</td><td><code>auth.org</code> równe adresowi serwisu</td><td>Logowanie ze strony-podróbki daje ostrzeżenie</td></tr>
+        <tr><td class="id">10</td><td>Weryfikacja na żywo w oknie 300 s; później wiąże <code>nonce</code></td><td>Świeżość</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="two">
+    <div>
+      <h4>Tokeny</h4>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Token</th><th>Scope</th><th>Do czego</th></tr></thead>
+          <tbody>
+            <tr><td class="id">T1</td><td><code>keymgmt:gen</code></td><td>klucz sesji</td></tr>
+            <tr><td class="id">T2</td><td>gen + use klucza sesji</td><td>atestacja, runda 1</td></tr>
+            <tr><td class="id">T3…</td><td>gen + use klucza z rundy</td><td>atestacja węzła, następna runda</td></tr>
+            <tr><td class="id">ostatni</td><td>use klucza K</td><td>atestacja K</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="soft">Razem 2 + ⌈log₂ N⌉ logowań; dla N = 5 pięć. Przy haśle z jednego wpisania, przy telefonie każde to osobne zatwierdzenie. Strona nie prosi o listę, zmianę ani usuwanie kluczy.</p>
+    </div>
+    <div>
+      <h4>Co zostaje w module</h4>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Klucz</th><th>Flagi</th><th>Los</th></tr></thead>
+          <tbody>
+            <tr><td class="k">Sesji</td><td><code>ATT,PKEY,ECDH</code></td><td>zostaje</td></tr>
+            <tr><td class="k">Robocze</td><td><code>PKEY,ECDH</code></td><td>do usunięcia</td></tr>
+            <tr><td class="k">Wynikowy K</td><td>wg parametrów, bez ATT</td><td>cel</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="soft">Odstępstwo od założenia 9: bezpośrednim rodzicem K jest klucz sesji tylko u uczestnika, którego liść jest dzieckiem korzenia. U pozostałych ślad w logu ma do ⌈log₂ N⌉ wpisów. Pełny łańcuch jest w zapisie ceremonii.</p>
+    </div>
+  </div>
+  <p><b>Przerwanie.</b> Nie ma stanu „częściowo udana". Brak którejkolwiek atestacji, niezgodny węzeł, odmowa modułu albo upływ czasu zatrzymują ceremonię, a K nie jest przyjęty. Powtórka wymaga nowych kluczy sesji.</p>
+
+  <h3>Porównanie wariantów</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th></th><th>A: pierścień, ECDH_RAW</th><th>B: drzewo, derive</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Zmiany w firmware</td><td>nie</td><td>nie</td></tr>
+        <tr><td class="k">K poza modułem: osoba z zewnątrz, serwer</td><td class="good">nie</td><td class="good">nie</td></tr>
+        <tr><td class="k">K poza modułem: jeden nieuczciwy uczestnik</td><td class="bad">tak</td><td class="good">nie</td></tr>
+        <tr><td class="k">K poza modułem: zmowa</td><td class="bad">każdy sam</td><td>wszyscy z jednego poddrzewa, najmniej para</td></tr>
+        <tr><td class="k">K odtwarzalny później z klucza sesji i transkryptu</td><td class="bad">tak, bezterminowo</td><td class="good">nie</td></tr>
+        <tr><td class="k">Co atestacja mówi o kluczu sesji</td><td>z modułu, ale z trybem raw</td><td>z modułu, sekret nie wychodzi</td></tr>
+        <tr><td class="k">Rundy</td><td>N − 1, po kolei</td><td>⌈log₂ N⌉, równolegle w poziomie</td></tr>
+        <tr><td class="k">Bezpośredni rodzic K</td><td>klucz sesji</td><td>klucz sesji albo klucz roboczy</td></tr>
+        <tr><td class="k">Moduły z polityką raw</td><td>dopuszczalne</td><td class="bad">odrzucane</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Propozycje dla firmware</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>#</th><th>Propozycja</th><th>Co daje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">F1</td><td>Pochodzenie w atestacji klucza pochodnego: KID rodzica, skrót klucza publicznego partnera i skrót soli, zapisane przy <code>derive</code></td><td>Zamyka zmowę pary; ślad na rodzica w samym kluczu, nie tylko w logu</td></tr>
+        <tr><td class="id">F2</td><td>Tryb klucza „tylko derive"</td><td>Klucz sesji przestaje być wyrocznią na skrót Z</td></tr>
+        <tr><td class="id">F3</td><td>Atestacja w ramach tokenu, którym klucz utworzono albo wyprowadzono</td><td>Jedno logowanie na całą ceremonię</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================ RYZYKA ============================ -->
+<section id="ryzyka">
+  <div class="sec-head">
+    <p class="eyebrow">Ryzyka</p>
+    <h2>Kryptografia kończy się na „prawdziwy moduł". Resztę robią ludzie.</h2>
+    <p class="soft">Ocena ekspercka do dyskusji. P to prawdopodobieństwo, S to skutek; N niskie, Ś średnie, W wysokie.</p>
+  </div>
+
+  <h3>Ryzyka rezydualne, w kolejności</h3>
+  <ol class="findings">
+    <li><b>Kto naprawdę siedzi przy stole (R10, R11).</b> Jeśli sześć słów będzie klikane bez czytania, obcy z prawdziwym modułem wejdzie do składu.</li>
+    <li><b>Zmowa pary (R2).</b> Na dzisiejszym API nie do zamknięcia. Jeden nieuczciwy uczestnik nic nie zyska; dwóch w tej samej parze może znać K poza modułem. Losowanie par nie pomaga, bo zmawiający się mogą przerywać ceremonię, aż trafią na siebie.</li>
+    <li><b>Kod strony (R21).</b> K nie wycieknie, ale skład może zostać sfałszowany na ekranie.</li>
+    <li><b>Replikacja (R29).</b> N kopii to N miejsc, w których wystarczy przejąć jedno logowanie.</li>
+    <li><b>Poziom soft (R16).</b> Przy dopuszczonym soft symulator przechodzi jako moduł; dlatego soft tylko w trybie próbnym.</li>
+    <li><b>Odporność kwantowa (R8).</b> Dotyczy kluczy, które mają żyć długo.</li>
+  </ol>
+
+  <div class="two">
+    <div>
+      <h4>Na czym polegamy</h4>
+      <ol>
+        <li>Moduł robi to, co mówi referencja: bez polityki raw i bez trybu raw surowy sekret nie wychodzi.</li>
+        <li>Klucz atestacyjny PPA nie wychodzi z secure elementu; PKI Encedo i lista odwołań są rzetelne.</li>
+        <li>X448, HKDF-SHA512, SHA-256 i szyfrowanie tablicy są bezpieczne klasycznie.</li>
+        <li>Link dociera zaufanym kanałem, a uczestnicy naprawdę porównują odcisk.</li>
+        <li>Przeglądarka wykonuje kod strony, który jest tym, czym miał być.</li>
+      </ol>
+      <p class="soft">Punkty 4 i 5 są najsłabsze.</p>
+    </div>
+    <div>
+      <h4>Kto może atakować</h4>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Kto</th><th>Co ma</th></tr></thead>
+          <tbody>
+            <tr><td class="k">Osoba z zewnątrz</td><td>sieć; ewentualnie własny prawdziwy moduł</td></tr>
+            <tr><td class="k">Serwer serwisu</td><td>zaszyfrowane wiadomości, metadane, gubienie i powtarzanie</td></tr>
+            <tr><td class="k">Nieuczciwy uczestnik</td><td>własny moduł i token, sekret linku, zmodyfikowany klient</td></tr>
+            <tr><td class="k">Zmowa</td><td>jak wyżej, kilka modułów</td></tr>
+            <tr><td class="k">Złośliwe oprogramowanie na hoście</td><td>token na czas ceremonii</td></tr>
+            <tr><td class="k">Przyszły napastnik kwantowy</td><td>zachowany transkrypt</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <h3>Rejestr</h3>
+  <h4>A · Kryptografia i protokół</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>ID</th><th>Zagrożenie</th><th>P / S</th><th>Zabezpieczenie</th><th>Co zostaje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">R1</td><td>Uczestnik wyjmuje K poza moduł</td><td>N / W</td><td>Klucz sesji bez trybu raw, moduł bez polityki raw, każdy krok to <code>derive</code></td><td>Zależność od poprawności firmware</td></tr>
+        <tr><td class="id">R2</td><td class="bad">Zmowa wszystkich uczestników jednego poddrzewa: wyprowadzają ze swojego węzła klucz z partnerem programowym i ogłaszają go jako węzeł</td><td>N–Ś / W</td><td>Pary widoczne przed zgodą; inicjator ustawia miejsca; docelowo F1</td><td>Główne ryzyko rezydualne</td></tr>
+        <tr><td class="id">R3</td><td>Uczestnicy kończą z różnymi kluczami</td><td>N / Ś</td><td>Skrót transkryptu w każdej soli; N atestacji K</td><td>Tylko zatrzymanie</td></tr>
+        <tr><td class="id">R4</td><td>Powtórzenie atestacji albo klucza z innej ceremonii</td><td>N / Ś</td><td><code>nonce</code> z TH0, <code>aud</code>, znacznik w opisie</td><td>—</td></tr>
+        <tr><td class="id">R5</td><td>Ostatni dołączający dobiera klucz sesji</td><td>N / N</td><td>Klucz z RNG modułu; K i tak nie widać</td><td>Pomijalne</td></tr>
+        <tr><td class="id">R6</td><td>Złośliwy punkt jako klucz publiczny</td><td>N / Ś</td><td>Moduł odrzuca punkty niskiego rzędu i spoza krzywej</td><td>—</td></tr>
+        <tr><td class="id">R7</td><td>Klucz sesji jako wyrocznia na funkcje Z</td><td>N / Ś</td><td>Osobne etykiety HKDF; żadna nie odtwarza <code>derive</code></td><td>Do zamknięcia przez F2</td></tr>
+        <tr><td class="id">R8</td><td>Zachowany transkrypt i komputer kwantowy</td><td>N dziś / W</td><td>Tablica zaszyfrowana, serwer nie ma kluczy publicznych</td><td>Uczestnicy mają zapis; brak drogi postkwantowej</td></tr>
+        <tr><td class="id">R9</td><td>KID klucza symetrycznego w zapisie</td><td>N / N</td><td>Dla losowego klucza nic nie daje</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>B · Tożsamość i skład</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>ID</th><th>Zagrożenie</th><th>P / S</th><th>Zabezpieczenie</th><th>Co zostaje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">R10</td><td class="bad">Ktoś z linkiem i własnym modułem zajmuje miejsce i dostaje K</td><td>Ś / W</td><td>Stała liczba miejsc, numery modułów w tabeli, odcisk głosem, opcjonalnie zamknięta lista modułów</td><td>Zależy od ludzi</td></tr>
+        <tr><td class="id">R11</td><td>Wyciek linku: poczta, podgląd linku w komunikatorze, historia przeglądarki</td><td>Ś / W</td><td>Jak R10; sekret nie trafia do serwera</td><td>Ze złym serwerem pozwala rozdzielić grupę; odcisk to wykrywa</td></tr>
+        <tr><td class="id">R12</td><td>Złośliwy albo przejęty serwer</td><td>Ś / N</td><td>Nie zna sekretu: nie czyta, nie wstawia, nie zajmie miejsca</td><td>Blokowanie; metadane</td></tr>
+        <tr><td class="id">R13</td><td>Uczestnik w zmowie z serwerem podrabia komunikaty innych</td><td>N / W</td><td>Atestacji cudzego modułu nie podrobi: węzły po każdej rundzie, K na końcu</td><td>—</td></tr>
+        <tr><td class="id">R14</td><td>Jeden moduł na kilku miejscach</td><td>N / Ś</td><td>Moduł unikalny w składzie</td><td>Jedna osoba z kilkoma modułami: tylko organizacyjnie</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>C · Moduł i atestacja</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>ID</th><th>Zagrożenie</th><th>P / S</th><th>Zabezpieczenie</th><th>Co zostaje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">R15</td><td>Moduł z buildem R&amp;D</td><td>N / W</td><td>Wymagany <code>fw_cid</code> w atestacji</td><td>—</td></tr>
+        <tr><td class="id">R16</td><td>Poziom soft: przejęty SBC albo klucz certyfikowany wprost przez EPA Custody CA</td><td>Ś / W</td><td>Domyślnie tylko hard; soft to jawna decyzja inicjatora</td><td>Klucz hem-playground ma taki certyfikat: przy soft symulator przechodzi</td></tr>
+        <tr><td class="id">R17</td><td>Moduł z polityką <code>raw_ecdh_enabled</code></td><td>—</td><td>Odrzucany na podstawie atestacji</td><td>PPA do ceremonii trzeba spersonalizować bez tej polityki</td></tr>
+        <tr><td class="id">R18</td><td>Moduł odwołany albo przejęty</td><td>N / W</td><td>Listy odwołań przez attest.encedo.com</td><td>Aktualność list (ważne do 4 listopada 2027)</td></tr>
+        <tr><td class="id">R19</td><td>Błąd firmware albo kanał boczny w jednym z N modułów</td><td>N / W</td><td>—</td><td>K jest tak bezpieczny jak najsłabszy moduł</td></tr>
+        <tr><td class="id">R20</td><td>Zegar modułu niezaufany</td><td>Ś / N</td><td>Świeżość z <code>nonce</code>, nie z czasu</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>D · Strona, klient, serwer</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>ID</th><th>Zagrożenie</th><th>P / S</th><th>Zabezpieczenie</th><th>Co zostaje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">R21</td><td class="bad">Przejęta strona albo złośliwy skrypt: zapcha magazyn, a gorzej, skłamie o wyniku sprawdzeń</td><td>Ś / W</td><td>K nie wyjmie, innych kluczy nie ruszy. Statyczna paczka, podpisane wydanie, zapis sprawdzalny niezależnie</td><td>Zaufanie do kodu strony; docelowo klient w Managerze</td></tr>
+        <tr><td class="id">R22</td><td>Strona-podróbka</td><td>Ś / Ś</td><td>Hasło nie opuszcza przeglądarki; <code>auth.org</code> pokaże inny adres</td><td>Podróbka dostaje token na czas ceremonii</td></tr>
+        <tr><td class="id">R23</td><td>Klucz użytkownika w pamięci karty przez całą ceremonię</td><td>N / Ś</td><td>Tylko pamięć karty; albo telefon</td><td>Do decyzji</td></tr>
+        <tr><td class="id">R24</td><td>Spam ceremonii, blokowanie miejsc</td><td>Ś / N</td><td>Bramka atestacją, limity na moduł, wygasanie</td><td>Dostępność</td></tr>
+        <tr><td class="id">R25</td><td>Prywatność: numer modułu, firmware, sposób logowania widoczne dla uczestników</td><td>W / N</td><td>Powiedziane przed dołączeniem</td><td>Świadoma cena</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>E · Operacyjne</h4>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>ID</th><th>Zagrożenie</th><th>P / S</th><th>Zabezpieczenie</th><th>Co zostaje</th></tr></thead>
+      <tbody>
+        <tr><td class="id">R26</td><td>Resztki po nieudanej ceremonii; pełny magazyn kluczy</td><td>Ś / N</td><td>Etykiety <code>KO …</code>, ekran E9, sprzątanie za zgodą</td><td>—</td></tr>
+        <tr><td class="id">R27</td><td>Klucze robocze zostawione po ceremonii</td><td>Ś / N</td><td>Zalecane usunięcie</td><td>—</td></tr>
+        <tr><td class="id">R28</td><td>Scope <code>keymgmt:del</code> pozwala stronie usunąć dowolny klucz</td><td>N / W</td><td>Osobny krótki token, jawna zgoda; albo Manager</td><td>Do decyzji</td></tr>
+        <tr><td class="id">R29</td><td class="bad">K to kopia, nie udział: jedno przejęte logowanie daje pełne użycie; brak wycofania z utraconego modułu</td><td>Ś / W</td><td>Powiedziane na E1, E5, E8</td><td>Cecha mechanizmu</td></tr>
+        <tr><td class="id">R30</td><td>Typ wynikowy osłabia klucz</td><td>N / Ś</td><td>Ostrzeżenie przy wyborze; typ widzą wszyscy</td><td>Decyzja grupy</td></tr>
+        <tr><td class="id">R31</td><td>Ślad na rodzica wielostopniowy; log PPA rotowany, log EPA idzie do brokera</td><td>Ś / N</td><td>Pełny łańcuch w zapisie ceremonii</td><td>F1 dałoby ślad w kluczu</td></tr>
+        <tr><td class="id">R32</td><td>attest.encedo.com niedostępne</td><td>N / Ś</td><td>Ceremonia czeka</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Czego ten mechanizm nie daje</h3>
+  <ul>
+    <li>Nie dzieli klucza i nie wymaga kworum do jego użycia.</li>
+    <li>Nie potwierdza tożsamości osób, tylko autentyczność modułów.</li>
+    <li>Nie pozwala dodać ani usunąć modułu po ceremonii; zmiana składu to nowa ceremonia i nowy klucz.</li>
+    <li>Nie chroni przed uczestnikiem, który używa K w swoim module niezgodnie z umową.</li>
+    <li>Nie działa bez sieci: strona i tablica są online.</li>
+  </ul>
+</section>
+
+<!-- ============================ DECYZJE ============================ -->
+<section id="decyzje">
+  <div class="sec-head">
+    <p class="eyebrow">Decyzje</p>
+    <h2>Dziesięć decyzji, cztery ustalenia i plan dwóch prób.</h2>
+  </div>
+
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>#</th><th>Decyzja</th><th>Rekomendacja</th></tr></thead>
+      <tbody>
+        <tr><td class="id">D1</td><td>Drzewo na <code>derive</code> czy pierścień na <code>ECDH_RAW</code></td><td><b>Drzewo.</b> Pierścień chroni klucz przed serwerem i osobami z zewnątrz, ale nie przed uczestnikami</td></tr>
+        <tr><td class="id">D2</td><td>Ślad na rodzica bywa wielostopniowy</td><td>Przyjąć; pełny łańcuch w zapisie. Jeden wpis wymaga F1</td></tr>
+        <tr><td class="id">D3</td><td>Tylko PPA czy także EPA</td><td>Domyślnie hard; soft jako jawny wybór</td></tr>
+        <tr><td class="id">D4</td><td>Potwierdzenie końcowe atestacją K</td><td>Tak: jedyne potwierdzenie, którego nie podrobi inny uczestnik</td></tr>
+        <tr><td class="id">D5</td><td>Klucze robocze po ceremonii</td><td>Zostawić opisane; sprzątanie jako osobna zgoda albo w Managerze</td></tr>
+        <tr><td class="id">D6</td><td>Tablica zaszyfrowana czy jawna</td><td>Zaszyfrowana; serwer sprawdza tylko atestację modułu przy wejściu</td></tr>
+        <tr><td class="id">D7</td><td>Strona online czy ekran w Managerze</td><td>Start jako strona; docelowo Manager</td></tr>
+        <tr><td class="id">D8</td><td>Limit uczestników</td><td>16</td></tr>
+        <tr><td class="id">D9</td><td>Zgłosić F1–F3 do firmware</td><td>F1 tak</td></tr>
+        <tr><td class="id">D10</td><td>Atestacja kluczy roboczych po każdej rundzie</td><td>Tak; koszt to jeden token więcej na rundę</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Ustalenia z 26 listopada</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Pytanie</th><th>Odpowiedź</th><th>Skutek</th></tr></thead>
+      <tbody>
+        <tr><td>Czy produkcyjne PPA mają politykę <code>raw_ecdh_enabled</code>?</td><td>Tak, a wymusza to atestacja: klucz startowy, klucze pośrednie i ewentualny osobny klucz z flagą raw są atestowane</td><td>Ceremonia sama odrzuca to, czego nie dopuszcza. <b>PPA do próby końcowej trzeba spersonalizować bez tej polityki</b>, bo ustawia się ją raz</td></tr>
+        <tr><td>Czy klucz atestacyjny hem-playground ma certyfikat z produkcyjnego CA?</td><td>Tak. Playground to próby koncepcji</td><td>Tryb próbny dopuszcza soft; ceremonie właściwe tylko hard</td></tr>
+        <tr><td>Czy tryb <code>ECDH_RAW</code> można wykorzystać?</td><td>Jest w kodzie, można</td><td>Oba warianty da się porównać na playground</td></tr>
+        <tr><td>Skąd lista dopuszczonych wydań firmware?</td><td>Załatwia to atestacja</td><td>Bez własnej listy: wystarcza <code>fw_cid</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="soft">Pierwszą odpowiedź odczytałem tak: „tak, mają, i właśnie atestacją to egzekwujemy". Jeżeli chodziło o coś innego, tabela jest do poprawy.</p>
+
+  <h3>Plan prób</h3>
+  <div class="tw wide">
+    <table>
+      <thead><tr><th>Etap</th><th>Na czym</th><th>Dopuszczone</th><th>Co sprawdza</th></tr></thead>
+      <tbody>
+        <tr><td class="id">1</td><td>hem-playground, 3–5 instancji</td><td>soft, tryb próbny oznaczony w interfejsie</td><td>Flow, komunikaty, oba warianty protokołu obok siebie</td></tr>
+        <tr><td class="id">2</td><td>3–5 fizycznych PPA bez polityki raw</td><td>hard</td><td>Atestacja z secure elementu, czasy operacji, logowanie telefonem, ślad w logu</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Źródła: README.md, 01-flow-ui.md, 02-protokol.md, 03-analiza-ryzyka.md w folderze hem-keys-orchestrator. Obok leży sim/kdh_sim.mjs: symulacja samej matematyki obu wariantów.</p>
+</section>
+
+</div>
+</main>

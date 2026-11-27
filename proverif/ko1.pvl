@@ -1,0 +1,390 @@
+(* ko1.pvl - the KO1 ceremony (02-protokol.md, core/ko1.mjs, core/ceremony.mjs), for ProVerif 2.05.
+
+   One library, one scenario per file (ko1-*.pv). The scenarios differ only in
+   which seats the attacker holds, which firmware the modules run, and what is
+   asked. KO1-CRYPTO.md explains every line; run.sh checks every result.
+
+   What is modelled (names as in core/ko1.mjs):
+     TH0   = H("KO1/TH0", P)                         P = the parameters, fresh cid
+     seat  = (seat, sessionPub, pqPub, attSession, attPq, module key)
+     attSession signs (aud, H("KO1/join", TH0, sessionPub), key: created, ECDH, not raw)
+     attPq      signs (aud, H("KO1/join", TH0, pqPub),      key: ML-KEM, created)
+     TH1   = H("KO1/TH1", TH0, every seat in order)
+     fingerprint: each person compares TH1 with every other person, outside the service
+     PQ    : S_i fresh in seat i, HPKE-sealed to every other seat's ML-KEM key, aad = H(TH1, i, j)
+             S = H("KO1/pq", TH1, S_1, S_2, S_3)
+     node  : w = derive(own key, sibling pub, salt = H("KO1/node-salt", TH1, id, pubL, pubR))
+             announced with an attestation: nonce H("KO1/node", TH1, id, pub(w)), key derived, not raw
+     root  : K = derive(own node key, sibling pub, salt = H("KO1/root", TH2, S)), TH2 = H("KO1/TH2", TH1, pub(w))
+     result: each module attests KID(K) on H("KO1/confirm", TH2, KID); a seat accepts K only
+             with that attestation from the module of every seat.
+
+   The tree is the one of N = 3: ((1, 2), 3). Seats 1 and 2 share the working key w12,
+   seat 3 is a leaf under the root. It is the smallest tree with a working key, which
+   is where DEV-536 and DEV-537 live.
+
+   Firmware switches, passed to the processes:
+     f4  DEV-537: the RAW flag of a derived key is part of the HKDF info (FW 1.4).
+         Off = FW 1.3: derive with ECDH_RAW gives the same key as without it.
+     f1  DEV-536: the derive call returns an attestation of the operation
+         (parent, peer, salt) and every seat checks it. Off = FW 1.3.
+
+   Abstractions, stated so a reviewer can judge them:
+   - X448 is a DH group, exp(exp(g, a), b) = exp(exp(g, b), a); no cofactor,
+     no low-order points.
+   - SHA-256 and HKDF are random oracles (free constructors); a hash of a tuple
+     is injective, so the length-prefixed encoding of H() is folded into the tuple.
+   - ES256 attestation signatures cannot be forged (also not by the
+     quantum attacker of the PQ scenarios: that one only reads the record later).
+   - The PKI is a table of genuine module keys. Four genuine modules exist: M1..M3,
+     one per seat, and M4, held by the attacker and seated nowhere - any other HEM
+     an attacker could buy. Policy, firmware version, fw_cid and assurance checks
+     (02-protokol.md 4.6, points 2-4) are assumed to pass for every module:
+     no module has raw_ecdh_enabled.
+   - HPKE with ML-KEM-768 is an ideal public-key encryption with associated data.
+   - The board is the public channel: the attacker reads, drops, reorders and
+     writes every board message. The link secret t and the board AEAD are left
+     out, which only strengthens the attacker (as if every outsider knew t).
+   - The voice comparison of the fingerprint is an authenticated channel per
+     person: what seat i says reaches the others unchanged; a corrupt person says
+     anything.
+   - One ceremony. Tokens, scopes, the gate of the server, timeouts and key deletion
+     are not modelled; deletion does not matter symbolically (a deleted key can be
+     derived again, which is what the attacker of DEV-537 does).
+   - A module's API offered to a corrupt host: create, derive (any parent it holds,
+     any peer, any salt, with or without RAW), raw ECDH for a RAW key, attest any key
+     it holds, ML-KEM key creation and HPKE open (the shared secret goes to the
+     host, as on FW 1.3), result derive and its attestation.
+*)
+
+(* Without this the subsumption test between clauses with twenty-odd hypotheses
+   (one per board message a seat reads) does not finish. It costs search time, not soundness. *)
+set redundancyElim = no.
+(* The default generalisation merges the HPKE ciphertexts of different seats and then
+   fails to rebuild the trace ("cannot be proved" for a reachable event). *)
+set unifyDerivation = false.
+
+type G.
+type exponent.
+type key.
+type skey.
+type vkey.
+type kemsk.
+type kempk.
+
+free c: channel.
+
+(* ---- X448 ---- *)
+const g: G [data].
+fun exp(G, exponent): G.
+equation forall x: exponent, y: exponent; exp(exp(g, x), y) = exp(exp(g, y), x).
+fun g2b(G): bitstring [typeConverter].
+
+(* ---- hashes, KDFs (random oracles) ---- *)
+fun H(bitstring, bitstring): bitstring.                (* H(label, parts) *)
+fun kdfx(bitstring, G, bool): exponent.                (* derive -> X448 private key: (salt, Z, RAW in info) *)
+fun kdfk(bitstring, G): key.                           (* derive -> the result key (AES256): (salt, Z) *)
+fun kidOf(key): bitstring.                             (* KID of a symmetric key: SHA-1 of the secret *)
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+
+(* FW 1.4 (f4): RAW is part of the info; FW 1.3: it is not *)
+letfun rawInfo(f4: bool, raw: bool) = if f4 then raw else false.
+
+(* ---- attestation: ES256 by the module's attestation key ---- *)
+fun vk(skey): vkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checks(sign(m, k), vk(k)) = m.
+reduc forall m: bitstring, k: skey; getm(sign(m, k)) = m.
+
+(* ---- HPKE with ML-KEM-768, ideal ---- *)
+fun kpk(kemsk): kempk.
+fun hseal(kempk, bitstring, bitstring, bitstring): bitstring.     (* (pk, msg, aad, coins) *)
+reduc forall d: kemsk, m: bitstring, ad: bitstring, r: bitstring; hopen(d, hseal(kpk(d), m, ad, r), ad) = m.
+
+(* ---- labels and constants ---- *)
+const L_TH0: bitstring [data].
+const L_TH1: bitstring [data].
+const L_TH2: bitstring [data].
+const L_JOIN: bitstring [data].
+const L_NODE: bitstring [data].
+const L_NSALT: bitstring [data].
+const L_ROOT: bitstring [data].
+const L_CONF: bitstring [data].
+const L_PQ: bitstring [data].
+const L_PQAAD: bitstring [data].
+const AUD: bitstring [data].          (* "ko1:<cid>" *)
+const ID12: bitstring [data].         (* node id "1-2" *)
+const NOPQ: bitstring [data].         (* S when the PQ layer is switched off (control) *)
+const RES: bitstring [data].
+const NODE: bitstring [data].
+const s1: bitstring [data].
+const s2: bitstring [data].
+const s3: bitstring [data].
+
+(* the key block of an attestation *)
+const CREATED: bitstring [data].
+const DERIVED: bitstring [data].
+const NOOP: bitstring [data].                          (* no operation block (FW 1.3, or a later attestation) *)
+fun kEC(G, bitstring, bool, bitstring): bitstring [data].       (* pub, origin, RAW, op *)
+fun kPQ(kempk): bitstring [data].
+fun kRES(bitstring): bitstring [data].                          (* KID *)
+fun opD(G, G, bitstring): bitstring [data].                     (* DEV-536 op block: parent, peer, hkdf_salt *)
+
+(* API operation tags of the oracle *)
+const OP_CREATE: bitstring [data].
+const OP_DERIVE: bitstring [data].
+const OP_RAW: bitstring [data].
+const OP_ATT: bitstring [data].
+const OP_PQ: bitstring [data].
+const OP_ATTPQ: bitstring [data].
+const OP_OPEN: bitstring [data].
+const OP_RES: bitstring [data].
+const OP_ATTRES: bitstring [data].
+
+(* ---- the world ---- *)
+free ask1: skey [private].
+free ask2: skey [private].
+free ask3: skey [private].
+free ask4: skey [private].
+free sec1: bitstring [private].        (* what seat i seals under its K once it accepts *)
+free sec2: bitstring [private].
+free sec3: bitstring [private].
+(* the PQ shares S_i of the three seats, and the HPKE coins of seat i to seat j. They
+   are named here, not made with `new` inside the seat, so that the scenarios can state
+   which of them the attacker cannot learn (see the `not attacker` lines). *)
+free pqs1: bitstring [private].
+free pqs2: bitstring [private].
+free pqs3: bitstring [private].
+free r12: bitstring [private].
+free r13: bitstring [private].
+free r21: bitstring [private].
+free r23: bitstring [private].
+free r31: bitstring [private].
+free r32: bitstring [private].
+
+(* Secrecy assumptions: a module's attestation key never leaves it,
+   whoever holds the host. ProVerif checks each assumption and uses it to cut the
+   search; a false one is reported as an error, not silently assumed. *)
+not attacker(ask1).
+not attacker(ask2).
+not attacker(ask3).
+not attacker(ask4).
+(* HPKE coins never leave the sealing module *)
+not attacker(r12).
+not attacker(r13).
+not attacker(r21).
+not attacker(r23).
+not attacker(r31).
+not attacker(r32).
+
+table genuine(vkey).
+table mkeys(vkey, G, exponent, bitstring, bool, bitstring).   (* module, pub, private, origin, RAW, depth *)
+
+(* derive depth: a session key is D0, a working key D1, a key derived from that D2. KO1 with
+   N = 3 needs D1; the substitution of DEV-536 needs D2. Deeper chains are left out to keep
+   the saturation finite. *)
+const D0: bitstring [data].
+const D1: bitstring [data].
+const D2: bitstring [data].
+const DX: bitstring [data].
+table mpq(vkey, kempk, kemsk).
+table mres(vkey, bitstring, key).                     (* module, KID, K *)
+table said(bitstring, bitstring).                     (* fingerprint by voice: (person, TH1) *)
+
+event Corrupt(bitstring).
+event Sealed(bitstring, bitstring, bitstring).        (* seat, TH2, KID: its module holds K *)
+event Accept(bitstring, bitstring, bitstring).        (* seat, TH2, KID: the seat accepted the ceremony *)
+
+(* ---- a module whose host the attacker holds: the API as an oracle ---- *)
+let Oracle(ask: skey, f1: bool, f4: bool, deep: bool) =
+  let m = vk(ask) in
+  (* With f4 (FW 1.4) the API below offers no RAW keys. A RAW key is then a key of its
+     own, no check of a seat accepts an attestation that shows RAW, and the one thing
+     a RAW key gives - a scalar the attacker can compute - it gets without RAW too, by
+     deriving against a point of its own. Leaving RAW out keeps the FW 1.4 searches
+     finite. With f4 off (FW 1.3) RAW is fully there: that is DEV-537. *)
+  ( (!in(c, (=OP_CREATE, =m, raw: bool));
+      if f4 && raw then 0 else
+      new x: exponent;
+      insert mkeys(m, exp(g, x), x, CREATED, raw, D0);
+      out(c, exp(g, x)))
+  | (!in(c, (=OP_DERIVE, =m, parent: G, peer: G, salt: bitstring, raw: bool, au: bitstring, n: bitstring));
+      if f4 && raw then 0 else
+      get mkeys(=m, =parent, sk: exponent, o: bitstring, r: bool, dp: bitstring) in
+      let dn = if dp = D0 then D1 else if dp = D1 && deep then D2 else DX in
+      if dn <> DX then
+      let y = kdfx(salt, exp(peer, sk), rawInfo(f4, raw)) in
+      insert mkeys(m, exp(g, y), y, DERIVED, raw, dn);
+      out(c, exp(g, y));
+      (* DEV-536: the attestation issued in the derive call carries the operation *)
+      if f1 && raw = false then out(c, sign((au, n, kEC(exp(g, y), DERIVED, false, opD(parent, peer, salt))), ask)))
+  | (!in(c, (=OP_RAW, =m, p: G, peer: G));
+      get mkeys(=m, =p, sk: exponent, o: bitstring, =true, dp: bitstring) in
+      out(c, exp(peer, sk)))
+  | (!in(c, (=OP_ATT, =m, au: bitstring, n: bitstring, p: G));
+      (* only keys without RAW: every check of a seat refuses an attestation that
+         shows RAW, so leaving those tokens out takes nothing from the attacker
+         and keeps the search finite *)
+      get mkeys(=m, =p, sk: exponent, o: bitstring, =false, dp: bitstring) in
+      out(c, sign((au, n, kEC(p, o, false, NOOP)), ask)))
+  | (!in(c, (=OP_PQ, =m));
+      new d: kemsk;
+      insert mpq(m, kpk(d), d);
+      out(c, kpk(d)))
+  | (!in(c, (=OP_ATTPQ, =m, au: bitstring, n: bitstring, pk: kempk));
+      get mpq(=m, =pk, d: kemsk) in
+      out(c, sign((au, n, kPQ(pk)), ask)))
+  | (!in(c, (=OP_OPEN, =m, pk: kempk, ct: bitstring, ad: bitstring));
+      get mpq(=m, =pk, d: kemsk) in
+      out(c, hopen(d, ct, ad)))
+  | (!in(c, (=OP_RES, =m, parent: G, peer: G, salt: bitstring));
+      get mkeys(=m, =parent, sk: exponent, o: bitstring, r: bool, dp: bitstring) in
+      let k = kdfk(salt, exp(peer, sk)) in
+      insert mres(m, kidOf(k), k);
+      out(c, kidOf(k)))
+  | (!in(c, (=OP_ATTRES, =m, au: bitstring, n: bitstring, kd: bitstring));
+      get mres(=m, =kd, k: key) in
+      out(c, sign((au, n, kRES(kd)), ask))) ).
+
+(* a person and their host handed to the attacker: the module's API, and their voice *)
+let Hand(seat: bitstring, ask: skey, f1: bool, f4: bool, deep: bool) =
+  event Corrupt(seat);
+  ( Oracle(ask, f1, f4, deep)
+  | (!in(c, x: bitstring); insert said(seat, x)) ).
+
+(* ---- an honest seat: person, host and module together ----
+   fp: the people compare the fingerprint (off = control)
+   pq: the PQ layer runs (off = control)
+   leak: after the ceremony the attacker learns every X448 private key (a quantum
+         computer applied to the record); the ML-KEM keys stay secret
+   The seat is split into sub-processes chosen by process-level tests on the
+   switches and on the seat number: ProVerif reconstructs attack traces through
+   those, not through conditional terms. *)
+
+(* phase 5: the result attested and checked against the module of every seat *)
+let Finish(me: bitstring, ask: skey, sec: bitstring, leak: bool, sk: exponent, w: exponent,
+           th2: bitstring, k: key, v1: vkey, v2: vkey, v3: vkey) =
+  let kid = kidOf(k) in
+  event Sealed(me, th2, kid);
+  out(c, (RES, me, kid, sign((AUD, H(L_CONF, (th2, kid)), kRES(kid)), ask)));
+  in(c, (=RES, =s1, =kid, r1: bitstring));
+  in(c, (=RES, =s2, =kid, r2: bitstring));
+  in(c, (=RES, =s3, =kid, r3: bitstring));
+  let (=AUD, =H(L_CONF, (th2, kid)), =kRES(kid)) = checks(r1, v1) in
+  let (=AUD, =H(L_CONF, (th2, kid)), =kRES(kid)) = checks(r2, v2) in
+  let (=AUD, =H(L_CONF, (th2, kid)), =kRES(kid)) = checks(r3, v3) in
+  event Accept(me, th2, kid);
+  out(c, senc(sec, k));
+  if leak then (phase 1; out(c, (sk, w))).
+
+(* seat 3: a leaf under the root; takes pub(w12) from the attestations of seats 1 and 2 *)
+let Leaf3(me: bitstring, ask: skey, sec: bitstring, sk: exponent, f1: bool, leak: bool, th1: bitstring,
+          p1: G, p2: G, v1: vkey, v2: vkey, v3: vkey, S: bitstring) =
+  let saltN = H(L_NSALT, (th1, ID12, g2b(p1), g2b(p2))) in
+  in(c, (=s1, =ID12, pw: G, w1: bitstring));
+  in(c, (=s2, =ID12, =pw, w2: bitstring));
+  let (=AUD, =H(L_NODE, (th1, ID12, g2b(pw))), kEC(=pw, =DERIVED, =false, op1: bitstring)) = checks(w1, v1) in
+  let (=AUD, =H(L_NODE, (th1, ID12, g2b(pw))), kEC(=pw, =DERIVED, =false, op2: bitstring)) = checks(w2, v2) in
+  if f1 && (op1 <> opD(p1, p2, saltN) || op2 <> opD(p2, p1, saltN)) then 0 else
+  let th2 = H(L_TH2, (th1, g2b(pw))) in
+  Finish(me, ask, sec, leak, sk, sk, th2, kdfk(H(L_ROOT, (th2, S)), exp(pw, sk)), v1, v2, v3).
+
+(* seats 1 and 2: derive w12, announce it attested, check the sibling's, then the root *)
+let Node12(me: bitstring, ask: skey, sec: bitstring, sk: exponent, f1: bool, leak: bool, th1: bitstring,
+           p1: G, p2: G, p3: G, pme: G, psib: G, osib: bitstring, vsib: vkey,
+           v1: vkey, v2: vkey, v3: vkey, S: bitstring) =
+  let saltN = H(L_NSALT, (th1, ID12, g2b(p1), g2b(p2))) in
+  let w = kdfx(saltN, exp(psib, sk), false) in
+  let pw = exp(g, w) in
+  let nN = H(L_NODE, (th1, ID12, g2b(pw))) in
+  ( (if f1 then out(c, (me, ID12, pw, sign((AUD, nN, kEC(pw, DERIVED, false, opD(pme, psib, saltN))), ask)))
+           else out(c, (me, ID12, pw, sign((AUD, nN, kEC(pw, DERIVED, false, NOOP)), ask))))
+  | ( in(c, (=osib, =ID12, =pw, wo: bitstring));
+      let (=AUD, =nN, kEC(=pw, =DERIVED, =false, opo: bitstring)) = checks(wo, vsib) in
+      if f1 && opo <> opD(psib, pme, saltN) then 0 else
+      let th2 = H(L_TH2, (th1, g2b(pw))) in
+      Finish(me, ask, sec, leak, sk, w, th2, kdfk(H(L_ROOT, (th2, S)), exp(p3, w)), v1, v2, v3) ) ).
+
+(* phase 4: which part of the tree this seat plays *)
+let Tree(me: bitstring, ask: skey, sec: bitstring, sk: exponent, f1: bool, leak: bool, th1: bitstring,
+         p1: G, p2: G, p3: G, v1: vkey, v2: vkey, v3: vkey, S: bitstring) =
+  if me = s3 then Leaf3(me, ask, sec, sk, f1, leak, th1, p1, p2, v1, v2, v3, S)
+  else if me = s1 then Node12(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, p1, p2, s2, v2, v1, v2, v3, S)
+  else Node12(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, p2, p1, s1, v1, v1, v2, v3, S).
+
+(* phase 3: the PQ round. oA < oB are the other two seats, qA, qB their ML-KEM keys *)
+let PQ(me: bitstring, ask: skey, sec: bitstring, sk: exponent, dq: kemsk, Sme: bitstring, rA: bitstring, rB: bitstring,
+       f1: bool, pq: bool, leak: bool, th1: bitstring, oA: bitstring, oB: bitstring, qA: kempk, qB: kempk,
+       p1: G, p2: G, p3: G, v1: vkey, v2: vkey, v3: vkey) =
+  if pq then (
+      out(c, (NODE, me, oA, hseal(qA, Sme, H(L_PQAAD, (th1, me, oA)), rA)))
+    | out(c, (NODE, me, oB, hseal(qB, Sme, H(L_PQAAD, (th1, me, oB)), rB)))
+    | ( in(c, (=NODE, =oA, =me, ctA: bitstring));
+        in(c, (=NODE, =oB, =me, ctB: bitstring));
+        let SA = hopen(dq, ctA, H(L_PQAAD, (th1, oA, me))) in
+        let SB = hopen(dq, ctB, H(L_PQAAD, (th1, oB, me))) in
+        if me = s1 then Tree(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, v1, v2, v3, H(L_PQ, (th1, Sme, SA, SB)))
+        else if me = s2 then Tree(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, v1, v2, v3, H(L_PQ, (th1, SA, Sme, SB)))
+        else Tree(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, v1, v2, v3, H(L_PQ, (th1, SA, SB, Sme))) ) )
+  else Tree(me, ask, sec, sk, f1, leak, th1, p1, p2, p3, v1, v2, v3, NOPQ).
+
+(* phase 2, end: the fingerprint, by voice, with both other people *)
+let Voice(me: bitstring, ask: skey, sec: bitstring, sk: exponent, dq: kemsk, Sme: bitstring, rA: bitstring, rB: bitstring,
+          f1: bool, fp: bool, pq: bool, leak: bool, th1: bitstring, oA: bitstring, oB: bitstring, qA: kempk, qB: kempk,
+          p1: G, p2: G, p3: G, v1: vkey, v2: vkey, v3: vkey) =
+  if fp then (
+    get said(=oA, =th1) in get said(=oB, =th1) in
+    PQ(me, ask, sec, sk, dq, Sme, rA, rB, f1, pq, leak, th1, oA, oB, qA, qB, p1, p2, p3, v1, v2, v3))
+  else PQ(me, ask, sec, sk, dq, Sme, rA, rB, f1, pq, leak, th1, oA, oB, qA, qB, p1, p2, p3, v1, v2, v3).
+
+let Seat(me: bitstring, ask: skey, sec: bitstring, Sme: bitstring, rA: bitstring, rB: bitstring,
+         th0: bitstring, f1: bool, fp: bool, pq: bool, leak: bool) =
+  let m = vk(ask) in
+  (* every fresh value is drawn before the first input: a name made after an input
+     is a function of what the attacker sent, which keeps the saturation from ending *)
+  new sk: exponent;
+  new dq: kemsk;
+  let ps = exp(g, sk) in
+  let qs = kpk(dq) in
+  (* phase 0/1: the seat, both keys attested on TH0 *)
+  out(c, (me, ps, qs,
+          sign((AUD, H(L_JOIN, (th0, g2b(ps))), kEC(ps, CREATED, false, NOOP)), ask),
+          sign((AUD, H(L_JOIN, (th0, qs)), kPQ(qs)), ask), m));
+  (* phase 2: the roster, every entry checked (4.6) *)
+  in(c, (=s1, p1: G, q1: kempk, a1: bitstring, b1: bitstring, v1: vkey));
+  in(c, (=s2, p2: G, q2: kempk, a2: bitstring, b2: bitstring, v2: vkey));
+  in(c, (=s3, p3: G, q3: kempk, a3: bitstring, b3: bitstring, v3: vkey));
+  get genuine(=v1) in get genuine(=v2) in get genuine(=v3) in
+  if v1 <> v2 && v1 <> v3 && v2 <> v3 then
+  let (=AUD, =H(L_JOIN, (th0, g2b(p1))), =kEC(p1, CREATED, false, NOOP)) = checks(a1, v1) in
+  let (=AUD, =H(L_JOIN, (th0, q1)), =kPQ(q1)) = checks(b1, v1) in
+  let (=AUD, =H(L_JOIN, (th0, g2b(p2))), =kEC(p2, CREATED, false, NOOP)) = checks(a2, v2) in
+  let (=AUD, =H(L_JOIN, (th0, q2)), =kPQ(q2)) = checks(b2, v2) in
+  let (=AUD, =H(L_JOIN, (th0, g2b(p3))), =kEC(p3, CREATED, false, NOOP)) = checks(a3, v3) in
+  let (=AUD, =H(L_JOIN, (th0, q3)), =kPQ(q3)) = checks(b3, v3) in
+  (* my own entry is in the roster as I posted it *)
+  if (me = s1 && p1 = ps && q1 = qs && v1 = m) || (me = s2 && p2 = ps && q2 = qs && v2 = m) || (me = s3 && p3 = ps && q3 = qs && v3 = m) then
+  let th1 = H(L_TH1, (th0, g2b(p1), q1, v1, g2b(p2), q2, v2, g2b(p3), q3, v3)) in
+  insert said(me, th1);
+  if me = s1 then Voice(me, ask, sec, sk, dq, Sme, rA, rB, f1, fp, pq, leak, th1, s2, s3, q2, q3, p1, p2, p3, v1, v2, v3)
+  else if me = s2 then Voice(me, ask, sec, sk, dq, Sme, rA, rB, f1, fp, pq, leak, th1, s1, s3, q1, q3, p1, p2, p3, v1, v2, v3)
+  else Voice(me, ask, sec, sk, dq, Sme, rA, rB, f1, fp, pq, leak, th1, s1, s2, q1, q2, p1, p2, p3, v1, v2, v3).
+
+(* ---- the ceremony. honest1..3: whether seat i is an honest person with an
+   honest host; otherwise the attacker holds that seat (Hand). M4 is always the
+   attacker's. ---- *)
+let CeremonyM(m4: bool, deep: bool, honest1: bool, honest2: bool, honest3: bool, f1: bool, f4: bool, fp: bool, pq: bool, leak: bool) =
+  insert genuine(vk(ask1)); insert genuine(vk(ask2)); insert genuine(vk(ask3)); insert genuine(vk(ask4));
+  new cid: bitstring;
+  let th0 = H(L_TH0, cid) in
+  out(c, (cid, vk(ask1), vk(ask2), vk(ask3), vk(ask4)));
+  ( (if m4 then Oracle(ask4, f1, f4, deep))
+  | (if honest1 then Seat(s1, ask1, sec1, pqs1, r12, r13, th0, f1, fp, pq, leak) else Hand(s1, ask1, f1, f4, deep))
+  | (if honest2 then Seat(s2, ask2, sec2, pqs2, r21, r23, th0, f1, fp, pq, leak) else Hand(s2, ask2, f1, f4, deep))
+  | (if honest3 then Seat(s3, ask3, sec3, pqs3, r31, r32, th0, f1, fp, pq, leak) else Hand(s3, ask3, f1, f4, deep)) ).
+
+(* the ceremony with M4 in the attacker's hands and derive chains of depth two.
+   CeremonyM(m4, deep, ...) narrows either, where a scenario says why it may. *)
+let Ceremony(honest1: bool, honest2: bool, honest3: bool, f1: bool, f4: bool, fp: bool, pq: bool, leak: bool) =
+  CeremonyM(true, true, honest1, honest2, honest3, f1, f4, fp, pq, leak).

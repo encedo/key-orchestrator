@@ -1,0 +1,16 @@
+
+== A: not a trial, hard only, on playground modules
+  [2] stopped: seat 1: attestation refused (fw-cid, test-module)
+      left in the module: session key, post-quantum key
+  [1] stopped: seat 1: attestation refused (fw-cid, test-module)
+      left in the module: session key, post-quantum key
+  outcome: attestation, attestation
+
+== B: seat 3 does not confirm the fingerprint
+  [3] stopped: the fingerprint was not confirmed
+      left in the module: session key, post-quantum key
+  [1] stopped: seat 3 stopped the ceremony: the fingerprint was not confirmed
+      left in the module: session key, post-quantum key
+  [2] stopped: seat 3 stopped the ceremony: the fingerprint was not confirmed
+      left in the module: session key, post-quantum key
+  outcome: stopped, stopped, declined

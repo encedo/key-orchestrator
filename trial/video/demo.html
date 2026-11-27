@@ -1,0 +1,147 @@
+<title>Key Orchestrator demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow column; video first, then the screens in the order of the ceremony, each with a short note. */
+:root {
+  --bg: #f3f5f4; --surface: #ffffff; --fg: #121a19; --muted: #5a6866; --line: #d8dfdd;
+  --accent: #157a5a; --accent-soft: #e2f1eb; --frame: #0b0f10;
+  --sans: "Inter", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0a0e0f; --surface: #111718; --fg: #e6ecea; --muted: #8e9b99; --line: #223031;
+  --accent: #3cc497; --accent-soft: #12291f; --frame: #000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0a0e0f; --surface: #111718; --fg: #e6ecea; --muted: #8e9b99; --line: #223031;
+  --accent: #3cc497; --accent-soft: #12291f; --frame: #000; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--sans); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { color: var(--muted); max-width: 65ch; margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.facts span { font: 13px/1 var(--mono); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.facts b { font-weight: 500; color: var(--accent); }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+video, .shot img { width: 100%; height: auto; display: block; border-radius: 8px; background: var(--frame); border: 1px solid var(--line); }
+figcaption { color: var(--muted); font-size: 14px; }
+h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 44px; counter-reset: s; }
+.steps li { display: grid; gap: 12px; min-width: 0; }
+.head { display: flex; gap: 12px; align-items: baseline; }
+.num { font: 500 13px/1 var(--mono); color: var(--accent); background: var(--accent-soft); padding: 5px 8px; border-radius: 5px; flex: none; }
+.head h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.steps p { margin: 0; color: var(--muted); max-width: 70ch; }
+.shot { display: block; }
+code { font: 14px var(--mono); }
+.vbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 14px; }
+.vbar button { font: 500 14px var(--sans); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+.vbar button:focus-visible, .vbar a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vbar a { color: var(--accent); }
+.fs-msg { color: var(--muted); }
+video:fullscreen { border: 0; border-radius: 0; background: #000; }
+footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 18px; }
+</style>
+
+<main class="wrap">
+  <header>
+    <div class="eyebrow">KO1 · próba na playground</div>
+    <h1>Jeden klucz w pięciu modułach HEM</h1>
+    <p class="lede">Przebieg ceremonii przez stronę orkiestratora. Pięć kart Chrome, każda z innym modułem (<code>orch-key1</code> … <code>orch-key5</code>). Na końcu każdy moduł ma ten sam klucz AES-256, a klucze robocze są usunięte.</p>
+    <div class="facts">
+      <span>moduły <b>5</b></span>
+      <span>rundy <b>3</b></span>
+      <span>odcisk <b>comic ribbon shine drastic roast voyage</b></span>
+      <span>KID <b>af9c4add0f13d077…</b></span>
+      <span>26 lis 2026, 23:48</span>
+    </div>
+  </header>
+
+  <figure>
+    <video id="vid" src="ceremony-n5.mp4" controls muted playsinline preload="metadata" poster="E1-start.png"></video>
+    <div class="vbar">
+      <button id="fs" type="button">Pełny ekran</button>
+      <a href="ceremony-n5.mp4" target="_blank" rel="noopener">Otwórz plik wideo w nowej karcie</a>
+      <span id="fs-msg" class="fs-msg" hidden>Pełny ekran jest tu zablokowany. Użyj linku obok.</span>
+    </div>
+    <figcaption>Nagranie całej ceremonii, 56 s, w czasie rzeczywistym (z krótkimi pauzami na ekranach). Duży widok to karta, która w danej chwili działa; po prawej wszystkie pięć kart.</figcaption>
+  </figure>
+
+  <section style="display:grid;gap:24px">
+    <h2>Ekrany po kolei</h2>
+    <ol class="steps">
+      <li>
+        <div class="head"><span class="num">E1</span><h3>Start</h3></div>
+        <p>Inicjator otwiera stronę i wybiera otwarcie ceremonii.</p>
+        <a class="shot" href="E1-start.png"><img src="E1-start.png" alt="Ekran startowy orkiestratora" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E2</span><h3>Moduł</h3></div>
+        <p>Logowanie do modułu i sprawdzenie jego atestacji w attest.encedo.com. Moduł z playground jest rozpoznany: wolno go użyć tylko w trybie próbnym.</p>
+        <a class="shot" href="E2-module.png"><img src="E2-module.png" alt="Wynik sprawdzenia modułu" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E3</span><h3>Ustawienia ceremonii</h3></div>
+        <p>Nazwa i opis klucza, liczba miejsc, tryb próbny.</p>
+        <a class="shot" href="E3-create.png"><img src="E3-create.png" alt="Formularz ustawień ceremonii" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E4</span><h3>Miejsca i zaproszenie</h3></div>
+        <p>Moduł inicjatora tworzy klucze sesji (X448 i ML-KEM-768). Strona pokazuje link zaproszenia i stan miejsc.</p>
+        <a class="shot" href="E4-seats-open.png"><img src="E4-seats-open.png" alt="Otwarte miejsca i link zaproszenia" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E5</span><h3>Zaproszenie</h3></div>
+        <p>Uczestnik otwiera link, widzi ustawienia ceremonii i podłącza swój moduł.</p>
+        <a class="shot" href="E5-invite.png"><img src="E5-invite.png" alt="Zaproszenie u drugiego uczestnika" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E6</span><h3>Odcisk</h3></div>
+        <p>Wszystkie miejsca zajęte, atestacje sprawdzone. Każdy widzi te same sześć słów i potwierdza je; jeśli ktoś odmówi, ceremonia staje u wszystkich.</p>
+        <a class="shot" href="E6-fingerprint.png"><img src="E6-fingerprint.png" alt="Odcisk ceremonii, sześć słów" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E7</span><h3>Rundy</h3></div>
+        <p>Najpierw wymiana udziałów post-kwantowych (HPKE z ML-KEM), potem drzewo kluczy: w każdej rundzie moduły wyprowadzają klucz pary i atestują go.</p>
+        <a class="shot" href="E7-rounds.png"><img src="E7-rounds.png" alt="Rundy i drzewo kluczy" loading="lazy"></a>
+      </li>
+      <li>
+        <div class="head"><span class="num">E8</span><h3>Zapis</h3></div>
+        <p>Ten sam klucz w pięciu modułach, potwierdzony atestacją każdego z nich. Lista pokazuje, co zostało w module, a co zostało usunięte.</p>
+        <a class="shot" href="E8-record.png"><img src="E8-record.png" alt="Zapis wyniku ceremonii" loading="lazy"></a>
+      </li>
+    </ol>
+  </section>
+
+  <script>
+    // Seeking needs HTTP range requests; play the whole file from memory so it does not depend on the host.
+    (async () => {
+      const v = document.getElementById('vid'), src = v.getAttribute('src');
+      try {
+        const r = await fetch(src);
+        if (!r.ok) return;
+        const url = URL.createObjectURL(await r.blob());
+        const t = v.currentTime;
+        v.addEventListener('error', () => { if (v.src.startsWith('blob:')) v.src = src; }, { once: true });
+        v.src = url;
+        if (t) v.addEventListener('loadedmetadata', () => { v.currentTime = t; }, { once: true });
+      } catch { /* keep the plain file */ }
+    })();
+    document.getElementById('fs').addEventListener('click', async () => {
+      const v = document.getElementById('vid'), msg = document.getElementById('fs-msg');
+      try {
+        if (v.requestFullscreen) await v.requestFullscreen();
+        else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+        else throw new Error('no fullscreen');
+        v.play().catch(() => {});
+      } catch { msg.hidden = false; }
+    });
+  </script>
+
+  <footer>Nagrane skryptem <code>trial/08-browser.mjs</code> z <code>KO_VIDEO=on</code> (headless Chrome, serwer lokalny, moduły z playground). Moduły z playground nie trzymają kluczy w sekrecie: to tylko pokaz przebiegu.</footer>
+</main>
