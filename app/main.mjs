@@ -88,7 +88,7 @@ function E1() {
           step(3, 'Compare six words, then run the rounds', ' — each module derives the same key and attests it.')),
         h('div.row', {},
           h('button.button', { onclick: () => { S.role = 'initiator'; S.screen = 'module'; S.err = null; draw(); } }, 'Open a ceremony'),
-          h('button.button.plain', { onclick: () => { const l = prompt('Paste the link you were sent:'); if (l) location.href = l.trim(); } }, 'I have a link')),
+          h('span.muted', {}, 'Invited? Open the link you were sent.')),
         items([
           ['Everyone at once', 'All modules have to be reachable while the rounds run. The rounds take seconds; comparing the words takes a call.'],
           ['Every module holds the whole key', 'This makes copies, not shares: any one module can use the key alone.'],
