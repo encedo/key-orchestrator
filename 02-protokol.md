@@ -49,7 +49,7 @@ Poza zakresem: podział klucza (threshold). To jest **replikacja** — każdy mo
 | `KEY_DERIVE` w logu = nowy KID ‖ KID rodzica (DEV-519); log podpisany Ed25519 | Audit log | Ślad na rodzica (G6) |
 | Token: do 8 scope'ów, `exp` najwyżej 12 h, nieważny po restarcie; `org` = nagłówek `Origin` logowania | Bearer token | Okno ceremonii ≤ 12 h; widać, z jakiej strony się logowano |
 | CORS: lista `origin` w konfiguracji, domyślnie `*` | CORS | Strona online może rozmawiać z modułem z przeglądarki |
-| attest.encedo.com: `POST /v1/validate` (`jwt`, `crt`) → `valid` + `assurance` (`hard` PPA / `soft` EPA), CORS `*` | attest-pki-website | Weryfikacja łańcucha także dla EPA |
+| attest.encedo.com: `POST /v1/validate` (`jwt`, `crt`) → `valid` + `assurance` (`hard` PPA / `soft` EPA), CORS `*` | attest-pki-website | Weryfikacja łańcucha także dla EPA; domyślnie. Privacy mode (`P.accept.privacy`, ustawia inicjator, domyślnie wyłączony, idzie z zaproszeniem): uczestnicy i bramka serwisu sprawdzają lokalnie łańcuch do przypiętego Root CA (`verifyDevice`) i CRL z pki.encedo.com, bez rejestru wydanych certyfikatów. Walidator zapisu ma ten sam wybór osobno (`/check`, `verify.mjs --privacy`) |
 
 ---
 

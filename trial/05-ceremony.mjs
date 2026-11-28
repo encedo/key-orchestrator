@@ -1,5 +1,6 @@
 // Step 3: a whole KO1 ceremony without a browser, on the playground instances, in-memory board.
-// Run: node trial/05-ceremony.mjs <n> [resultType]     e.g.  node trial/05-ceremony.mjs 5 AES256
+// Run: node trial/05-ceremony.mjs <n> [resultType] [mode]     e.g.  node trial/05-ceremony.mjs 5 AES256
+// KO_PRIVACY=on: privacy mode (device certificates checked locally, not by attest.encedo.com)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { HEM, Attest, entropyToMnemonic } from '../../hem-sdk-js/hem-sdk.js';
 import { URLS, USER } from './instances.mjs';
@@ -9,6 +10,7 @@ import { MemoryBoard } from '../core/board-memory.mjs';
 
 const n = Number(process.argv[2] ?? 3);
 const type = process.argv[3] ?? 'AES256';
+const mode = process.argv[4] ?? null;   // e.g. ECDH,ExDSA for ED25519 or a NIST curve
 const board = new MemoryBoard();
 const attestSvc = new Attest();
 const t0 = Date.now();
@@ -27,8 +29,8 @@ const people = URLS.slice(0, n).map((url, i) => {
   return p;
 });
 
-const P = makeParams({ n, result: { type, label: `KO trial ${type} n${n}`, descr: 'KO1 trial on hem-playground' },
-  accept: { levels: ['soft'], trial: true }, origin: 'https://orchestrator.encedo.com' });
+const P = makeParams({ n, result: { type, label: `KO trial ${type} n${n}`, descr: 'KO1 trial on hem-playground', ...(mode ? { mode } : {}) },
+  accept: { levels: ['soft'], trial: true, privacy: process.env.KO_PRIVACY === 'on' }, origin: 'https://orchestrator.encedo.com' });
 console.log(`== KO1 n=${n} result=${type} cid=${P.cid}`);
 
 const link = await people[0].open(P);

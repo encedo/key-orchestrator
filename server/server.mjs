@@ -57,8 +57,13 @@ function claims(jwt) {
   try { return { h: JSON.parse(Buffer.from(p[0], 'base64url')), c: JSON.parse(Buffer.from(p[1], 'base64url')) }; } catch { return null; }
 }
 
-/** A device attestation on a nonce this server issued: {jwt, crt}. Returns the module SKID. */
-async function gateCheck(g) {
+/**
+ * A device attestation on a nonce this server issued: {jwt, crt}. Returns the module SKID.
+ * privacy (set by the initiator for the ceremony): the token, the certificate path and the Encedo
+ * revocation lists are checked here (core/device.mjs, from dist/), and attest.encedo.com is not asked.
+ */
+let localAttest = null;
+async function gateCheck(g, privacy = false) {
   if (!CFG.gate) return 'gate-off';
   const j = claims(g?.jwt);
   if (!j) throw httpErr(403, 'gate: no attestation');
@@ -67,6 +72,15 @@ async function gateCheck(g) {
   if (!nonces.has(key) || nonces.get(key) < now()) throw httpErr(403, 'gate: unknown or expired nonce');
   if (j.c.aud !== 'ko1-gate') throw httpErr(403, 'gate: wrong audience');
   nonces.delete(key);                                   // single use
+  if (privacy) {
+    const [{ Attest }, { checkDevice }] = await Promise.all([import(new URL('../dist/hem-sdk.js', import.meta.url)), import(new URL('../dist/ceremony.js', import.meta.url))]);
+    const v = await Attest.verify(g.jwt, { aud: 'ko1-gate', nonce: Buffer.from(key, 'base64') });
+    if (!v.ok) throw httpErr(403, `gate: the attestation does not verify (${v.failed.join(', ')})`);
+    const r = await checkDevice(localAttest ??= new Attest(CFG.attest), Attest, g.jwt, g.crt, { privacy: true }).catch((e) => ({ status: `unavailable: ${e.message}` }));
+    if (r.status !== 'valid') throw httpErr(403, `gate: the module is not attested (${r.reason ?? r.status})`);
+    if (r.revocation !== 'checked') throw httpErr(403, `gate: the Encedo revocation lists could not be read (${r.why})`);
+    return String(j.h.kid ?? '').toLowerCase();
+  }
   // Every gate check leaves from this server's address, so it meets attest's per-address limit
   // (POST 1/s, burst 10) when many join at once: a 429 is waited out, up to ~20 s.
   let r = null;
@@ -117,15 +131,16 @@ const routes = [
     if (!Number.isInteger(n) || n < 2 || n > CFG.maxSeats) throw httpErr(400, `seats: 2..${CFG.maxSeats}`);
     sweep();
     if (ceremonies.size >= CFG.maxCeremonies) throw httpErr(503, 'too many open ceremonies');
-    const skid = await gateCheck(body.gate);
-    const c = { n, expires: now() + TTL, seats: new Map(), skids: [], recs: [], waiters: new Set() };
+    const privacy = body.privacy === true;
+    const skid = await gateCheck(body.gate, privacy);
+    const c = { n, privacy, expires: now() + TTL, seats: new Map(), skids: [], recs: [], waiters: new Set() };
     ceremonies.set(cid, c);
     return newSeat(c, skid);
   }],
   ['POST', /^\/api\/c\/([0-9a-f]{32})\/join$/, async (req, m, body) => {
     const c = cer(m[1]);
     if (c.seats.size >= c.n) throw httpErr(409, 'every seat is taken');
-    const skid = await gateCheck(body.gate);
+    const skid = await gateCheck(body.gate, c.privacy);
     if (c.seats.size >= c.n) throw httpErr(409, 'every seat is taken');
     return newSeat(c, skid);
   }],

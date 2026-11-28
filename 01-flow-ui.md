@@ -91,7 +91,7 @@ weryfikacja łańcucha.
 |---|---|
 | Eyebrow | `NEW CEREMONY` |
 | Nagłówek | „Nothing is made until every module has answered." |
-| Formularz | **Modules** — liczba 2..16 (domyślnie 3). **Resulting key** — typ (`AES256`, `SHA2-256`, `SECP256R1`, `ED25519`, …) i, gdzie dotyczy, użycie (`ECDH` / `ExDSA`). **Label** — 1..64 znaków ASCII. **Description** — do 128 B, pokazane jako base64, licznik `0 / 128`. **Session key** — `CURVE448` (domyślnie) / `SECP521R1`. **Accept** — `PPA only` (domyślnie) / `PPA and EPA`. **Open for** — 1 h … 12 h |
+| Formularz | **Modules** — liczba 2..16 (domyślnie 3). **Resulting key** — typ (`AES256`, `SHA2-256`, `SECP256R1`, `ED25519`, …) i, gdzie dotyczy, użycie (`ECDH` / `ExDSA`). **Label** — 1..64 znaków ASCII. **Description** — do 128 B, pokazane jako base64, licznik `0 / 128`. **Session key** — `CURVE448` (domyślnie) / `SECP521R1`. (Bez pola Accept: każdy moduł PPA i EPA jest przyjmowany; moduły testowe tylko gdy serwis ma `KO_TRIAL=on`. Privacy mode wybiera się na ekranie modułu, przed podłączeniem.) **Open for** — 1 h … 12 h |
 | Akcja | `Make the session key and open the ceremony` |
 | Koszt | *What stays in your module* — only the new key; the session, post-quantum and working keys are deleted at the end. *What the others will see* — your module's attestation: firmware, assurance, how you signed in. Oba pod (?) |
 

@@ -61,7 +61,8 @@ export const RESULT_TYPES = ['AES128', 'AES192', 'AES256', 'SHA2-256', 'SHA2-384
  * @param {object} a
  * @param {number} a.n  Seats, 2..MAX_SEATS
  * @param {{type: string, label: string, descr?: string, mode?: string}} a.result
- * @param {{levels: string[], trial?: boolean, skids?: string[]}} a.accept
+ * @param {{levels: string[], trial?: boolean, privacy?: boolean, skids?: string[]}} a.accept
+ *        privacy: the modules are checked locally (chain and CRLs), not by attest.encedo.com (core/device.mjs)
  * @param {string} a.origin  The service address
  * @param {number} [a.ttl]  Seconds, at most 12 h
  */
@@ -76,7 +77,7 @@ export function makeParams({ n, result, accept, origin, ttl = 3600, now = Math.f
     v: VERSION, cid: toHex(random(16)), n,
     session: 'CURVE448', pq: 'MLKEM768',
     result: { type: result.type, label: result.label, ...(result.descr ? { descr: result.descr } : {}), ...(result.mode ? { mode: result.mode } : {}) },
-    accept: { levels, fw_min: FW_MIN[VERSION].join('.'), trial: !!accept.trial, ...(accept.skids?.length ? { skids: accept.skids.map((s) => s.toLowerCase()).sort() } : {}) },
+    accept: { levels, fw_min: FW_MIN[VERSION].join('.'), trial: !!accept.trial, privacy: !!accept.privacy, ...(accept.skids?.length ? { skids: accept.skids.map((s) => s.toLowerCase()).sort() } : {}) },
     origin, opened: now, expires: now + Math.min(ttl, 12 * 3600),
   };
 }

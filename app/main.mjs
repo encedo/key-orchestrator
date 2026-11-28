@@ -5,7 +5,7 @@
 // algorithm (ceremony.js = core/ko1.mjs + core/ceremony.mjs) stay files of their own.
 import { HEM, Attest, entropyToMnemonic } from '/hem-sdk.js';
 import * as K from '/ceremony.js';
-import { Participant, verifyRecord } from '/ceremony.js';
+import { Participant, verifyRecord, checkDevice } from '/ceremony.js';
 import { HttpBoard } from '../core/board-http.mjs';
 import { h, mark, copyButton, Count, count, clock, hms, left } from './ui.mjs';
 import { makeAuthorize } from './auth.mjs';
@@ -17,7 +17,7 @@ const S = {
   cfg: null, board: null, role: null, screen: 'start', err: null,
   hemUrl: load('ko.module') ?? 'https://my.ence.do', hem: null, signedIn: null, verdict: null,
   P: null, link: null, p: null, info: {}, log: [], confirm: null, confirmed: false, record: null, left: [],
-  open: new Set(), check: null,
+  open: new Set(), check: null, privacy: false, checkPrivacy: false,
 };
 
 function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -67,7 +67,11 @@ const signature = () => `${S.screen}:${S.p?.messages.length ?? 0}:${S.p?.verifie
 setInterval(() => { if (!CENTRED.includes(S.screen) && signature() !== sig) draw(); }, 700);
 
 function trialBand() {
-  return S.P?.accept.trial ? h('div.trial-band', {}, h('b', {}, 'Trial'), h('span', {}, 'Playground modules take part. Their keys are kept on a shared server and are not secret: use this for trying the flow only.')) : null;
+  if (!S.P?.accept.trial) return null;
+  const seated = S.p?.messages?.some((m) => m.t === 'seat' && K.TEST_SKIDS.includes(m.skid));
+  return h('div.trial-band', {}, h('b', {}, 'Trial'), h('span', {}, seated
+    ? 'Playground modules take part. Their keys are kept on a shared server and are not secret: use this for trying the flow only.'
+    : 'This service also admits playground modules, whose keys are not secret. Each one is marked in the seat list.'));
 }
 
 function brand(sub = 'Key Orchestrator') {
@@ -88,6 +92,16 @@ function more(key, ...children) { return S.open.has(key) ? h('div.more', {}, ...
 /** A one-line topic with its (?) and the section it opens. */
 function aside(key, label, tip, ...children) { return [h('div.aside', {}, h('span', {}, label), info(key, tip)), more(key, ...children)]; }
 const para = (b, rest) => h('p', {}, b ? h('b', {}, b, ' ') : null, rest);
+/** Privacy mode (core/device.mjs): the modules checked in this page, attest.encedo.com not asked. */
+function privacyTick(key, on, set, ceremony) {
+  return [h('div.tick-line', {},
+    h('label.tick', {}, h('input', { type: 'checkbox', checked: on, onchange: (e) => set(e.target.checked) }), 'Privacy mode'),
+    info(key, 'Do not ask Encedo about the modules')),
+  more(key,
+    para('Off (default).', 'attest.encedo.com checks each module: the certificate path, the register of issued certificates and the revocation lists. The module\'s attestation and certificate go to Encedo.'),
+    para('On.', 'The certificate path and the Encedo revocation lists are checked in this page. Only the CA certificates and the lists are fetched, the same files for everyone; nothing about the module leaves. Not checked: Encedo\'s register of issued certificates.'),
+    ceremony ? h('p', {}, 'You set it for the whole ceremony: the invitation carries it, and every participant checks the modules this way.') : null)];
+}
 
 // E1 - Start
 function E1() {
@@ -133,6 +147,8 @@ function E2() {
     v ? null : h('form.stack', { onsubmit: (e) => { e.preventDefault(); connect(url.value.trim()); } },
       h('div.field', {}, h('div.field-head', {}, h('label', { for: 'ko-url' }, 'Module address'), info('url', 'Where to find it')), url,
         more('url', h('p', {}, 'The address you open the Manager at, e.g. https://my.ence.do. The module must accept this site: Settings → allowed origins.'))),
+      S.role === 'initiator' ? privacyTick('privacy', S.privacy, (v) => { S.privacy = v; }, true)
+        : S.P?.accept.privacy ? h('p.hint', {}, 'Privacy mode: the initiator chose to check the modules in this page, without attest.encedo.com.') : null,
       aside('scopes', 'What this page may do', 'Only the keys it makes',
         h('p', {}, 'It asks to make keys (keymgmt:gen), to use the keys it made, and at the end to delete them. It cannot list, change or use your other keys.')),
       errorLine(),
@@ -160,9 +176,10 @@ async function connect(url) {
     const jwt = await S.hem.attest(token, { nonce, aud });
     const r = await Attest.verify(jwt, { aud, nonce, kid: null });
     const { crt } = await S.hem.getAttestation(token);
-    const dev = await attestSvc.validate(jwt, { crt }).catch(() => ({ status: 'unavailable' }));
+    const privacy = S.role === 'initiator' ? S.privacy : !!S.P?.accept.privacy;
+    const dev = await checkDevice(attestSvc, Attest, jwt, crt, { privacy }).catch(() => ({ status: 'unavailable', how: privacy ? 'local' : 'encedo' }));
     const d = r.claims?.device ?? {};
-    S.verdict = judge({ ok: r.ok, status: dev.status, assurance: dev.assurance, fwv: d.fwv ?? ver.fwv, fw: (K.fwVersion(d.fwv ?? ver.fwv) ?? ['?']).join('.'),
+    S.verdict = judge({ ok: r.ok, status: dev.status, assurance: dev.assurance, how: dev.how, revocation: dev.revocation, fwv: d.fwv ?? ver.fwv, fw: (K.fwVersion(d.fwv ?? ver.fwv) ?? ['?']).join('.'),
       fwCid: !!d.fw_cid, policy: d.policy ?? [], auth: r.auth, skid: r.skid, test: K.TEST_SKIDS.includes(r.skid) });
     log(`module ${new URL(url).host}: ${dev.status}${dev.assurance ? ` (${dev.assurance})` : ''}`);
   } catch (e) {
@@ -178,7 +195,8 @@ function judge(v) {
   const lv = P ? P.accept.levels : ['hard', 'soft'];
   let line = 'The module is genuine and keeps its secrets.', usable = true;
   if (v.policy.includes('raw_ecdh_enabled')) { line = 'This module hands out raw shared secrets. It cannot take a seat.'; usable = false; }
-  else if (v.status === 'unavailable') { line = 'The module could not be checked: attest.encedo.com did not answer.'; usable = false; }
+  else if (v.status === 'unavailable') { line = v.how === 'local' ? 'The module could not be checked: the Encedo CA certificates could not be fetched.' : 'The module could not be checked: attest.encedo.com did not answer.'; usable = false; }
+  else if (v.revocation === 'unchecked') { line = 'The module could not be checked: the Encedo revocation lists could not be read.'; usable = false; }
   else if (!v.ok || v.status !== 'valid') { line = 'This module could not be confirmed as genuine. It cannot take a seat.'; usable = false; }
   else if (v.test && !trialOk) { line = 'This is a playground module. It can take part in trial ceremonies only.'; usable = false; }
   else if (!v.fwCid && !trialOk) { line = 'This module runs a development build. It cannot take a seat.'; usable = false; }
@@ -192,7 +210,7 @@ function verdictGrid(v) {
   const cell = (t, d, risk = false) => h('div', {}, h('dt', {}, t), h(`dd${risk ? '.risk' : ''}`, {}, d));
   const a = v.auth;
   return h('dl.status-grid', {},
-    cell('Genuine', v.status === 'valid' ? 'yes' : v.status, v.status !== 'valid'),
+    cell('Genuine', v.status === 'valid' ? (v.how === 'local' ? 'yes · checked here' : 'yes · Encedo') : v.status, v.status !== 'valid'),
     cell('Assurance', v.assurance === 'hard' ? 'hard · PPA' : v.assurance === 'soft' ? 'soft · EPA' : '—'),
     cell('Firmware', `${v.fw}${v.fwCid ? ' · release' : ' · development'}`, !v.fwCid),
     cell('Raw ECDH', v.policy.includes('raw_ecdh_enabled') ? 'on' : 'off', v.policy.includes('raw_ecdh_enabled')),
@@ -201,28 +219,51 @@ function verdictGrid(v) {
 }
 
 // E3 - New ceremony
-const TYPES = [['Symmetric', ['AES256', 'AES192', 'AES128']], ['HMAC', ['SHA2-256', 'SHA2-384', 'SHA2-512', 'SHA3-256', 'SHA3-384', 'SHA3-512']],
-  ['Signing / agreement', ['ED25519', 'ED448', 'SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1', 'CURVE25519', 'CURVE448']]];
-const MODES = { SECP256R1: ['ECDH,ExDSA', 'ExDSA', 'ECDH'], SECP384R1: ['ECDH,ExDSA', 'ExDSA', 'ECDH'], SECP521R1: ['ECDH,ExDSA', 'ExDSA', 'ECDH'], SECP256K1: ['ECDH,ExDSA', 'ExDSA', 'ECDH'], ED25519: ['', 'ECDH'] };
+// The key, as the Manager's "Create key pair" form (encedo-manager app/pages/keychain.js), with the
+// types a ceremony can derive (K.RESULT_TYPES). Order follows what a key is *for*.
+const NIST = ['SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1'];
+const KEY_TYPES = [
+  ['To sign with', ['ED25519', 'ED448']],
+  ['To agree a shared secret', ['CURVE25519', 'CURVE448']],
+  ['Either — you choose below', NIST],
+  ['Secrets that only the module uses', ['AES128', 'AES192', 'AES256', 'SHA2-256', 'SHA2-384', 'SHA2-512', 'SHA3-256', 'SHA3-384', 'SHA3-512']],
+];
+const USES = [['ECDH,ExDSA', 'Both'], ['ECDH', 'Agree a shared secret only'], ['ExDSA', 'Sign only']];
+/** What a type may do: a choice (NIST curves, ED25519) or one fixed use, shown but not editable. */
+function usesOf(type) {
+  if (NIST.includes(type)) return { opts: USES, hint: 'A NIST curve can sign and agree. The module holds it to one answer.' };
+  // ED25519 always signs; ECDH adds agreement, the key used as X25519 (the module answers ECDH with both).
+  if (type === 'ED25519') return { opts: [['ExDSA', 'Sign only'], ['ECDH,ExDSA', 'Both']], hint: 'Ed25519 signs. It can also agree a shared secret, used as X25519.' };
+  const fixed = type === 'ED448' ? 'Sign only' : type.startsWith('CURVE') ? 'Agree a shared secret only' : type.startsWith('SHA') ? 'HMAC inside the module' : 'Encrypt inside the module';
+  return { opts: [['', fixed]], hint: 'This type has one use.', fixed: true };
+}
+const labelCount = (v) => (!/^[\x20-\x7e]*$/.test(v) ? { text: 'ASCII only, 0x20–0x7F', over: true } : { text: `${v.length} / 64`, over: v.length > 64 });
+const textCount = (v) => { const n = new TextEncoder().encode(v).length; return { text: `${n} / 128 bytes`, over: n > 128 }; };
 
 function E3() {
-  const f = S.form ??= { n: 3, type: 'AES256', mode: '', label: '', descr: '', accept: S.verdict?.test ? 'trial' : 'hard', ttl: 2 };
-  const set = (k) => (e) => { f[k] = e.target.type === 'number' ? Number(e.target.value) : e.target.value; if (k === 'type') f.mode = (MODES[f.type] ?? [''])[0]; draw(); };
-  const dBytes = new TextEncoder().encode(f.descr).length;
-  const modes = MODES[f.type];
-  const accepts = [['hard', 'PPA only'], ['hard,soft', 'PPA and EPA'], ...(S.cfg?.trial ? [['trial', 'Trial — playground modules']] : [])];
+  const f = S.form ??= { n: 3, type: 'AES256', mode: '', label: '', descr: '', ttl: 2 };
+  const uses = usesOf(f.type);
+  const label = h('input', { type: 'text', maxlength: 64, required: true, placeholder: 'wg-peer-04', value: f.label, oninput: (e) => { f.label = e.target.value; } });
+  const descr = h('input', { type: 'text', maxlength: 128, placeholder: 'WireGuard identity, laptop', value: f.descr, oninput: (e) => { f.descr = e.target.value; } });
+  const mode = h('select', { disabled: !!uses.fixed, onchange: (e) => { f.mode = e.target.value; } }, ...uses.opts.map(([v, l]) => h('option', { value: v, selected: v === f.mode }, l)));
+  const modeBox = mfield('What it may do', mode, uses.hint);
+  const type = h('select', { onchange: (e) => { f.type = e.target.value; f.mode = usesOf(f.type).opts[0][0]; draw(); } },
+    ...KEY_TYPES.map(([g, ts]) => h('optgroup', { label: g }, ...ts.map((t) => h('option', { value: t, selected: t === f.type }, t)))));
+  const n = h('input', { type: 'number', min: 2, max: S.cfg?.maxSeats ?? 16, value: f.n, required: true,
+    oninput: (e) => { f.n = Number(e.target.value); rounds.textContent = roundsText(); }, onchange: (e) => { f.n = Number(e.target.value); rounds.textContent = roundsText(); } });
+  const roundsText = () => `2 to ${S.cfg?.maxSeats ?? 16}, yours included. ${f.n} modules: ${Math.ceil(Math.log2(Math.max(2, f.n || 2)))} round(s).`;
+  const rounds = h('span.hint', {}, roundsText());
   const body = h('form.card-body', { onsubmit: (e) => { e.preventDefault(); openCeremony(); } },
     h('div.stack-s', {}, h('p.eyebrow', {}, 'New ceremony'), h('h1', {}, 'Nothing is made until every module has answered.')),
-    h('div.form-grid', {},
-      field('Modules', h('input', { type: 'number', min: 2, max: S.cfg?.maxSeats ?? 16, value: f.n, onchange: set('n') }), `2 to ${S.cfg?.maxSeats ?? 16}, yours included. ${f.n} modules: ${Math.ceil(Math.log2(Math.max(2, f.n)))} round(s).`),
-      field('Resulting key', h('select', { onchange: set('type') }, ...TYPES.map(([g, ts]) => h('optgroup', { label: g }, ...ts.map((t) => h('option', { value: t, selected: t === f.type }, t))))),
-        f.type.startsWith('SHA') ? 'A module can hand out bytes derived from this key (HMAC).' : null),
-      modes ? field('Use', h('select', { onchange: set('mode') }, ...modes.map((m) => h('option', { value: m, selected: m === f.mode }, m || 'signing only')))) : null,
-      field('Label', h('input', { value: f.label, maxlength: 64, required: true, oninput: (e) => { f.label = e.target.value; }, onchange: () => draw() }), '1 to 64 ASCII characters.'),
-      field('Description', h('input', { value: f.descr, oninput: (e) => { f.descr = e.target.value; }, onchange: () => draw() }),
-        h('span', {}, `${dBytes} / 128 bytes${dBytes ? ' · stored as ' : ''}`, dBytes ? h('span.mono', {}, K.toB64(new TextEncoder().encode(f.descr)).slice(0, 40)) : null)),
-      field('Accept', h('select', { onchange: set('accept') }, ...accepts.map(([v, l]) => h('option', { value: v, selected: v === f.accept }, l)))),
-      field('Open for', h('select', { onchange: set('ttl') }, ...[1, 2, 4, 8, 12].map((t) => h('option', { value: t, selected: t === Number(f.ttl) }, `${t} h`))))),
+    h('div.form-grid', {}, h('div.field', {}, h('label', {}, 'Modules'), n, h('div.field-foot', {}, rounds))),
+    h('div.card', {},
+      h('div.card-head', {}, h('span', {}, 'The key'), h('span.v', {}, 'Derived inside every module')),
+      h('div.card-body', {},
+        h('p.soft.measure', {}, 'Every module derives the same key and keeps it. Nothing you do here, and nothing an app does later, can get it out.'),
+        h('div.form-grid', {},
+          mfield('Label', label, null, labelCount), mfield('Type', type),
+          mfield('Description', descr, 'Stored as bytes: what you type is encoded as UTF-8.', textCount), modeBox))),
+    h('div.form-grid', {}, mfield('Open for', h('select', { onchange: (e) => { f.ttl = Number(e.target.value); } }, ...[1, 2, 4, 8, 12].map((t) => h('option', { value: t, selected: t === Number(f.ttl) }, `${t} h`))))),
     errorLine(),
     h('div.row', {}, h('button.button', { type: 'submit', disabled: S.info.opening }, S.info.opening ? 'Making the keys…' : 'Make the keys and open the ceremony'),
       h('button.button.plain', { type: 'button', onclick: () => { S.screen = 'module'; draw(); } }, 'Back')),
@@ -233,16 +274,26 @@ function E3() {
         h('p', {}, 'Your module\'s attestation: firmware, assurance (PPA or EPA), how you signed in. Not who you are.'))));
   return h('div.signin.wide', {}, brand(), h('div.card', {}, cardHead('CEREMONY', new URL(S.hemUrl).host), body));
 }
-function field(label, input, hint) { return h('div.field', {}, h('label', {}, label), input, hint ? h('p.hint', {}, hint) : null); }
+/** The Manager's field (encedo-manager app/ui.js): label, control, a hint and a counter under it. */
+function mfield(label, control, hint = null, counter = null) {
+  let count = null;
+  if (counter) {
+    count = h('span.count');
+    const refresh = () => { const { text, over } = counter(control.value); count.textContent = text; count.classList.toggle('over', !!over); };
+    control.addEventListener('input', refresh);
+    refresh();
+  }
+  const foot = hint || count ? h('div.field-foot', {}, hint ? h('span.hint', {}, hint) : h('span'), count) : null;
+  return h('div.field', {}, h('label', {}, label), control, foot);
+}
 
 async function openCeremony() {
   const f = S.form;
   S.err = null;
   try {
     if (!/^[\x20-\x7e]{1,64}$/.test(f.label)) throw new Error('The label is 1 to 64 ASCII characters.');
-    const trial = f.accept === 'trial';
-    const P = K.makeParams({ n: f.n, result: { type: f.type, label: f.label, ...(f.descr ? { descr: f.descr } : {}), ...(f.mode ? { mode: f.mode } : {}) },
-      accept: { levels: trial ? ['hard', 'soft'] : f.accept.split(','), trial }, origin: S.cfg.origin, ttl: Number(f.ttl) * 3600 });
+    const P = K.makeParams({ n: f.n, result: { type: f.type, label: f.label, ...(f.descr ? { descr: f.descr } : {}), ...(f.mode && !usesOf(f.type).fixed ? { mode: f.mode } : {}) },
+      accept: { levels: ['hard', 'soft'], trial: !!S.cfg?.trial, privacy: S.privacy }, origin: S.cfg.origin, ttl: Number(f.ttl) * 3600 });
     S.P = P;
     const j = judge(S.verdict);
     if (!j.usable) { S.P = null; throw new Error(j.line); }
@@ -260,7 +311,7 @@ function E5() {
   if (!P) return h('div.signin', {}, brand(), h('div.card', {}, cardHead('INVITATION', ''), h('div.card-body', {}, h('h1', {}, S.err ? 'This link does not open a ceremony.' : 'Reading the invitation…'), errorLine())));
   const grid = h('dl.status-grid', {},
     ...[['Resulting key', `${P.result.type}${P.result.mode ? ` · ${P.result.mode}` : ''}`], ['Label', P.result.label], ['Modules', String(P.n)],
-      ['Accepts', P.accept.trial ? 'trial (playground)' : P.accept.levels.map((l) => (l === 'hard' ? 'PPA' : 'EPA')).join(' + ')], ['Open until', clock(P.expires)], ['Protocol', `${P.v} · firmware ${P.accept.fw_min}+`]]
+      ['Module check', P.accept.privacy ? 'here · privacy mode' : 'attest.encedo.com'], ['Open until', clock(P.expires)], ['Protocol', `${P.v} · firmware ${P.accept.fw_min}+`]]
       .map(([t, d]) => h('div', {}, h('dt', {}, t), h('dd', {}, d))));
   return h('div.signin.wide', {}, brand(), trialBand(),
     h('div.card', {}, cardHead('INVITATION', new URL(P.origin).host),
@@ -310,7 +361,7 @@ function E4() {
   const rows = Array.from({ length: P.n }, (_, i) => i + 1).map((n) => {
     const m = seats.get(n), v = ver.get(n);
     return h('tr', {}, h('td', {}, String(n)), h('td.kid', {}, m ? `${m.skid.slice(0, 20)}…` : '—'),
-      h('td', {}, v ? v.assurance : '—'),
+      h('td', {}, v ? `${v.assurance === 'hard' ? 'PPA' : 'EPA'}${K.TEST_SKIDS.includes(m.skid) ? ' · playground' : ''}` : '—'),
       h('td.state', {}, m ? (v ? h('span.pill.sealed', {}, h('i'), 'attested') : h('span.pill', {}, h('i'), 'announced')) : h('span.pill', {}, h('i'), 'waiting'), n === p.seat ? h('span.muted', {}, '  you') : null));
   });
   return h('div.stack-l', {},
@@ -324,7 +375,7 @@ function E4() {
       h('thead', {}, h('tr', {}, h('th', {}, 'Seat'), h('th', {}, 'Module key'), h('th', {}, 'Tier'), h('th', {}, 'State'))),
       h('tbody', {}, rows)))),
     h('div.stack-s', {}, ...aside('seat-check', 'How a seat is checked', 'Every browser checks every seat',
-      h('p', {}, 'Each module that takes a seat shows the others an attestation of its keys. Every browser checks every seat itself, and asks attest.encedo.com whether the module is genuine.'))),
+      h('p', {}, `Each module that takes a seat shows the others an attestation of its keys. Every browser checks every seat itself, and ${P.accept.privacy ? 'checks the certificate path and the Encedo revocation lists here (privacy mode)' : 'asks attest.encedo.com whether the module is genuine'}.`))),
     errorLine());
 }
 
@@ -409,7 +460,7 @@ function E8() {
         h('div', {}, h('dt', {}, 'Attested by'), h('dd.safe', {}, `${rec.result.att.length} of ${P.n} modules`))),
       h('div.line', {}, h('span.what', {}, 'Download the record and keep it with the key. Anyone can check it, without this service.'),
         h('a.button', { href: URL.createObjectURL(file), download: `ko1-${P.cid}.json` }, 'Download record'),
-        h('button.button.plain', { onclick: () => { S.check = { rec }; S.back = 'record'; S.screen = 'check'; runCheck(); } }, 'Check it now')),
+        h('button.button.plain', { onclick: () => { S.check = { rec }; S.checkPrivacy = !!rec.P.accept.privacy; S.back = 'record'; S.screen = 'check'; runCheck(); } }, 'Check it now')),
       h('div.line', {},
         h('span.what', {}, S.left.length
           ? `${Count(S.left.length)} ceremony key${S.left.length > 1 ? 's are' : ' is'} still in ${host}.`
@@ -428,11 +479,12 @@ function E8() {
     errorLine());
 }
 
-// Check a record (/check): the record is read in this page and checked here; nothing is sent.
+// Check a record (/check): the record is read and checked in this page. Only the modules go to
+// attest.encedo.com (not in privacy mode); the record itself is not sent anywhere.
 const CHECK_INFO = {
   params: 'TH0 is recomputed from the parameters. Type, label, number of seats and the accepted modules are read from them.',
   seats: 'For each seat: the session key and the post-quantum key are attested by the same module, answer the join nonce of this ceremony, and were made in the module, not imported.',
-  devices: 'Each module\'s device certificate chains to the Encedo root, through the Custody CA (PPA) or the EPA Custody CA (EPA). The CA certificates are fetched once from attest.encedo.com; trust comes from the pinned root.',
+  devices: 'attest.encedo.com checks each module: its device certificate, the register of issued certificates and the revocation lists, and says PPA (Custody CA) or EPA (EPA Custody CA). In privacy mode the certificate path and the Encedo revocation lists are checked here; only the CA certificates and the lists are fetched.',
   roster: 'TH1 is recomputed from the seats and gives the six words. If they differ from the words read out during the ceremony, the roster was not the one you agreed to.',
   tree: 'For every working key: one public key from all its members, each attested by that member\'s module (CURVE448, ECDH only, derived). TH2 is recomputed from them.',
   result: 'One attestation per seat, each from that seat\'s module: the same key ID, type and label as in the parameters, derived in the module. For a key pair, the same public key in all.',
@@ -448,8 +500,9 @@ function Echeck() {
     input, h('label.button.small.plain', { for: 'ko-file' }, c ? 'Choose another file' : 'Choose the file'));
   const mark = (ok) => (ok === true ? h('span.ok', {}, '✓') : ok === false ? h('span.no', {}, '✗') : h('span.skip', {}, '–'));
   const body = h('div.card-body', {},
-    h('div.stack-s', {}, h('p.eyebrow', {}, 'Check a record'), h('h1', {}, r ? (r.ok ? (c.rec.P.accept.trial ? `Valid trial: one key in ${count(c.rec.P.n)} playground modules.` : `Valid: one key in ${count(c.rec.P.n)} genuine modules.`) : 'This record does not hold up.') : c?.busy ? 'Checking…' : 'Is this key what the record says?')),
+    h('div.stack-s', {}, h('p.eyebrow', {}, 'Check a record'), h('h1', {}, r ? (r.ok ? (c.rec.seats.some((e) => K.TEST_SKIDS.includes(e.skid)) ? `Valid trial: one key in ${count(c.rec.P.n)} playground modules.` : `Valid: one key in ${count(c.rec.P.n)} genuine modules.`) : 'This record does not hold up.') : c?.busy ? 'Checking…' : 'Is this key what the record says?')),
     drop,
+    privacyTick('privacy-check', S.checkPrivacy, (v) => { S.checkPrivacy = v; if (c?.rec) { S.check = { rec: c.rec, name: c.name }; runCheck(); } else draw(); }),
     c?.error ? h('p.error', { role: 'alert' }, c.error) : null,
     r?.words ? h('div.words.small', {}, ...r.words.map((w, i) => h('span', {}, h('i', {}, String(i + 1)), w))) : null,
     r ? h('div.vchecks', {}, ...r.checks.flatMap((k) => [
@@ -457,12 +510,12 @@ function Echeck() {
       more(`c-${k.id}`, ...k.problems.map((x) => h('p.error', {}, x)), ...k.notes.map((x) => h('p.muted', {}, x)), h('p', {}, CHECK_INFO[k.id] ?? ''))])) : null,
     r?.ok ? moduleCheck() : null,
     h('div.row', {}, S.back ? h('button.button.plain', { onclick: () => { S.screen = S.back; S.back = null; draw(); } }, 'Back to the record') : h('a.button.plain', { href: '/' }, 'Start page')));
-  return h('div.signin.wide', {}, brand(), h('div.card', {}, cardHead('CHECK A RECORD', 'nothing leaves this page'), body));
+  return h('div.signin.wide', {}, brand(), h('div.card', {}, cardHead('CHECK A RECORD', S.checkPrivacy ? 'nothing leaves this page' : 'the record stays in this page'), body));
 }
 async function runCheck() {
   const c = S.check;
   c.busy = true; draw();
-  try { c.result = await verifyRecord(c.rec, { Attest, attest: attestSvc, entropyToMnemonic }); } catch (e) { c.error = `The record could not be read: ${e.message}`; }
+  try { c.result = await verifyRecord(c.rec, { Attest, attest: attestSvc, privacy: S.checkPrivacy, entropyToMnemonic }); } catch (e) { c.error = `The record could not be read: ${e.message}`; }
   c.busy = false; draw();
 }
 

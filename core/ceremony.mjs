@@ -7,16 +7,16 @@
 //   Attest,                 the SDK class (static prepare/verify)
 //   attestSvc,              an Attest instance (validate against attest.encedo.com)
 //   entropyToMnemonic,      SDK helper, for the fingerprint words
-//   board,                  {open(cid, n, gate), join(cid, gate), post(seatToken, rec, to), read(cid, after, seatToken)}
+//   board,                  {open(cid, n, gate, privacy), join(cid, gate), post(seatToken, rec, to), read(cid, after, seatToken)}
 //                           - see board-memory.mjs
 //   authorize(scopes, why), returns a token; the only place a sign-in happens
 //   confirm(view),          resolves true when the person compared the fingerprint and agrees
 //   onState(state, info),   progress for the UI (optional)
 // }
 import * as K from './ko1.mjs';
+import { checkDevice } from './device.mjs';
 
 const POLL_MS = 1000;
-const validated = new Map();   // device verdicts, shared by the participants of one page / process
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ASYM = ['SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1', 'CURVE25519', 'CURVE448', 'ED25519', 'ED448'];
 
@@ -94,23 +94,13 @@ export class Participant {
   }
 
   /**
-   * The device verdict of attest.encedo.com (the certificate path decides `assurance`). One call
-   * per module and certificate: the token itself is checked locally, and the service limits
-   * requests per address (POST 1/s, burst 10) - 429 is waited out.
+   * The device verdict (core/device.mjs): attest.encedo.com, or in privacy mode (P.accept.privacy, set
+   * by the initiator) the chain and the revocation lists checked here. Unread lists stop the ceremony.
    */
-  async #validate(jwt, crt, skid) {
-    const key = `${skid}:${crt}`;
-    if (validated.has(key)) return validated.get(key);
-    for (let i = 0; ; i++) {
-      try {
-        const r = await this.#d.attestSvc.validate(jwt, { crt });
-        if (r.status === 'valid') validated.set(key, r);
-        return r;
-      } catch (e) {
-        if (e?.status !== 429 || i >= 8) throw e;
-        await sleep(1500 * (i + 1));
-      }
-    }
+  async #validate(jwt, crt) {
+    const r = await checkDevice(this.#d.attestSvc, this.#d.Attest, jwt, crt, { privacy: !!this.P.accept.privacy });
+    if (r.revocation === 'unchecked') throw new CeremonyError('attestation', `the Encedo revocation lists could not be read (${r.why})`);
+    return r;
   }
 
   // --- phases 0 and 1: a seat ---------------------------------------------------------------------
@@ -120,7 +110,8 @@ export class Participant {
     this.P = P; this.cid = P.cid;
     this.t = K.random(32);
     this.#key = await K.boardKey(this.t, P.cid);
-    const { seat, seatToken } = await this.#d.board.open(P.cid, P.n, await this.#gate());
+    // privacy: the server checks the gate attestation itself (chain + CRLs), not at attest.encedo.com
+    const { seat, seatToken } = await this.#d.board.open(P.cid, P.n, await this.#gate(), !!P.accept.privacy);
     this.seat = seat; this.#seatToken = seatToken;
     await this.#post({ t: 'params', seat, P });
     this.link = K.makeLink(P.origin, P.cid, this.t);
@@ -188,7 +179,7 @@ export class Participant {
       if (P.accept.skids && !P.accept.skids.includes(e.skid)) throw new CeremonyError('roster', `${who}: the module is not on the list`);
       if (skids.has(e.skid) && !P.accept.trial) throw new CeremonyError('roster', `${who}: the same module holds two seats`);
       skids.add(e.skid);
-      const dev = await this.#validate(e.attSession, e.crt, e.skid);
+      const dev = await this.#validate(e.attSession, e.crt);
       if (dev.status !== 'valid' || !P.accept.levels.includes(dev.assurance)) {
         throw new CeremonyError('attestation', `${who}: the module is ${dev.status}${dev.assurance ? ` (${dev.assurance})` : ''}, the ceremony accepts ${P.accept.levels.join(' + ')}`);
       }

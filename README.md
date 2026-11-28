@@ -30,7 +30,7 @@ KO_TRIAL=on KO_ORIGIN=http://127.0.0.1:8090 node server/server.mjs      # strona
 node --test core/ko1.test.mjs                                          # rdzeń
 node trial/05-ceremony.mjs 5 AES256                                    # ceremonia bez przeglądarki, 5 instancji
 node trial/08-browser.mjs 3                                            # ceremonia przez stronę, headless Chrome (CHROME=… ścieżka)
-node verify.mjs ko1-<cid>.json [--offline]                             # sprawdzenie zapisu ceremonii bez serwisu (też na stronie: /check)
+node verify.mjs ko1-<cid>.json [--privacy|--offline]                   # sprawdzenie zapisu ceremonii bez serwisu (też na stronie: /check); moduły w attest.encedo.com, --privacy lokalnie: łańcuch do root CA + CRL
 ```
 
 Na serwerze attest.encedo.com: `deploy/deploy.sh` (nginx + kontener na `127.0.0.1:8091`; 8090 na tym hoście zajmuje hem-playground), po DNS i certyfikacie

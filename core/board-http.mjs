@@ -30,7 +30,7 @@ export class HttpBoard {
 
   // The seat token does not carry the ceremony id: the client remembers which one it belongs to.
   #seats = new Map();
-  async open(cid, n, gate) { const r = await this.#call('POST', '/api/c', { cid, n, gate }); this.#seats.set(r.seatToken, cid); return r; }
+  async open(cid, n, gate, privacy = false) { const r = await this.#call('POST', '/api/c', { cid, n, gate, ...(privacy ? { privacy: true } : {}) }); this.#seats.set(r.seatToken, cid); return r; }
   async join(cid, gate) { const r = await this.#call('POST', `/api/c/${cid}/join`, { gate }); this.#seats.set(r.seatToken, cid); return r; }
   async post(seatToken, rec, to) {
     return (await this.#call('POST', `/api/c/${this.#seats.get(seatToken)}/msg`, { rec, ...(to ? { to } : {}) }, seatToken)).seq;

@@ -37,7 +37,7 @@ The protocol uses only these operations. The source is `encedo_firmware/docs/HEM
 | `crypto/random` | Random bytes from the module RNG. |
 | KID | First 16 B of SHA-1 of the public key (asymmetric keys) or of the secret (symmetric keys). The same key has the same KID in every module. |
 
-Attestation tokens are checked off-device with the SDK (`Attest.verify`: signature, `aud`, `nonce`, header `kid` = SHA-1 of the signing key). The certificate path goes to `attest.encedo.com` (`/v1/device/validate`, which returns `valid` and the `assurance` level derived from the certificate path).
+Attestation tokens are checked off-device with the SDK (`Attest.verify`: signature, `aud`, `nonce`, header `kid` = SHA-1 of the signing key). The certificate path goes to `attest.encedo.com` (`/v1/device/validate`, which returns `valid` and the `assurance` level derived from the certificate path; registry and revocation lists included). In privacy mode (`P.accept.privacy`, set by the initiator, off by default; it is in P, so in TH0, and reaches everyone with the invitation) every participant and the service's gate check the device certificate locally instead: up to the pinned Encedo Root CA (`Attest#verifyDevice`; Custody CA → `hard`, EPA Custody CA → `soft`) and against the Encedo CRLs of the chain (pki.encedo.com, signatures checked against the CA certificates; `core/x509.mjs`). Only the public CA certificates and CRLs are fetched, nothing about the module leaves; not covered is Encedo's register of issued certificates. A CRL that cannot be read or is out of date stops the ceremony. The record checker (`/check`, `verify.mjs`) has the same two ways as its own choice (`--privacy`), plus `--offline`.
 
 ---
 
@@ -111,7 +111,7 @@ record  = AES-256-GCM(k_board, iv = 12 random bytes, aad = "KO1" ‖ cid ‖ u32
 
 The server sees ciphertexts, seat numbers and times. Anyone who holds `t` (any participant) can write as any seat the server reports. The protocol therefore never relies on the board for authenticity: everything that matters is attested by a module.
 
-**Gate.** Opening a ceremony and taking a seat require a device attestation token (no `kid`). It must be on a single-use nonce from the server (`aud: "ko1-gate"`, valid 5 min) and verified at `attest.encedo.com`. This only keeps the service from being an open mailbox; the security argument does not depend on it.
+**Gate.** Opening a ceremony and taking a seat require a device attestation token (no `kid`). It must be on a single-use nonce from the server (`aud: "ko1-gate"`, valid 5 min) and verified at `attest.encedo.com` (in privacy mode: by the service itself, as above; `POST /api/c` carries `privacy: true`). This only keeps the service from being an open mailbox; the security argument does not depend on it.
 
 ### 5.3 Phases
 
@@ -184,7 +184,7 @@ Every `derive` salt contains `TH1` (nodes) or `TH2` and `S` (root). Two hosts th
 
 In addition, for each seat:
 
-- the certificate path is valid at `attest.encedo.com` and its `assurance` is in `P.accept.levels` (the level comes from the path, not from the token);
+- the certificate path is valid at `attest.encedo.com` (in privacy mode: up to the pinned root and against the CRLs, locally) and its `assurance` is in `P.accept.levels` (the level comes from the path, not from the token);
 - one module holds one seat (SKIDs are distinct, except in trial);
 - the module is on `P.accept.skids` when a list is set;
 - `auth.org` ≠ `P.origin` gives only a warning.

@@ -1,15 +1,19 @@
 // KO1 - checks a ceremony record without the service (KO1-CRYPTO.md, phase 6 and section 6).
 // The same code runs on the page (/check) and in Node.js (verify.mjs). It recomputes TH0, TH1,
 // the fingerprint words and TH2 from the record, checks every attestation token against the
-// nonce it had to answer, and checks each module's device certificate up to the Encedo root.
+// nonce it had to answer, and asks attest.encedo.com about each module (or, in privacy mode, checks
+// its device certificate up to the Encedo root and against the Encedo CRLs here).
 //
 // deps = {
 //   Attest,              the SDK class (static verify: the token alone, no network)
-//   attest,              an Attest instance: verifyDevice() fetches the Encedo CA certificates once;
-//                        null skips the certificate check (offline), which is then reported as skipped
+//   attest,              an Attest instance: each module goes to attest.encedo.com (certificate path,
+//                        registry, revocation); null skips the device check (offline), reported as skipped
+//   privacy,             true: the device certificates are checked here, up to the pinned Encedo root and
+//                        against the Encedo CRLs; nothing about the modules leaves - core/device.mjs
 //   entropyToMnemonic,   SDK helper, for the words
 // }
 import * as K from './ko1.mjs';
+import { checkDevice } from './device.mjs';
 
 const ASYM = ['SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1', 'CURVE25519', 'CURVE448', 'ED25519', 'ED448'];
 
@@ -17,7 +21,7 @@ const ASYM = ['SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1', 'CURVE25519', 
  * @returns {Promise<{ok: boolean, words: string[]|null, checks: Array<{id, title, ok: boolean|null, sub: string, problems: string[], notes: string[]}>}>}
  *          `ok` of a check: true passed, false failed, null not run (an earlier check failed, or offline).
  */
-export async function verifyRecord(rec, { Attest, attest = null, entropyToMnemonic }) {
+export async function verifyRecord(rec, { Attest, attest = null, privacy = false, entropyToMnemonic }) {
   const checks = [];
   const add = (id, title) => { const c = { id, title, ok: true, sub: '', problems: [], notes: [] }; checks.push(c); return c; };
   const bad = (c, msg) => { c.ok = false; c.problems.push(msg); };
@@ -39,8 +43,8 @@ export async function verifyRecord(rec, { Attest, attest = null, entropyToMnemon
   const th0 = await K.TH0(P);
   if (K.toHex(th0) !== rec.th0) bad(cp, 'TH0 does not match the parameters: they were changed after the ceremony');
   if (!Array.isArray(rec.seats) || rec.seats.length !== P.n) bad(cp, `${P.n} seats expected, the record has ${rec.seats?.length ?? 0}`);
-  const levels = P.accept.trial ? 'trial (playground)' : P.accept.levels.map((l) => (l === 'hard' ? 'PPA' : 'EPA')).join(' and ');
-  cp.sub = `${P.result.type}${P.result.mode ? ` (${P.result.mode})` : ''} · "${P.result.label}" · ${P.n} seats · ${levels}`;
+  const levels = P.accept.levels.map((l) => (l === 'hard' ? 'PPA' : 'EPA')).join(' and ') + (P.accept.trial ? ', playground too' : '');
+  cp.sub = `${P.result.type}${P.result.mode ? ` (${P.result.mode})` : ''} · "${P.result.label}" · ${P.n} seats · ${levels}${P.accept.privacy ? ' · privacy mode' : ''}`;
   if (cp.ok === false) return done();
 
   // --- seats: the session and PQ keys of each module -------------------------------------------
@@ -75,23 +79,26 @@ export async function verifyRecord(rec, { Attest, attest = null, entropyToMnemon
   if (!attest) { cd.ok = null; cd.sub = 'not checked: offline'; }
   else {
     const tiers = [];
+    let unchecked = null;
     for (const e of seats) {
-      const v = await Attest.verify(e.attSession);
       let r;
-      try { r = await attest.verifyDevice(v.point, e.crt); } catch (x) { cd.ok = null; cd.sub = `not checked: ${x.message}`; break; }
+      try { r = await checkDevice(attest, Attest, e.attSession, e.crt, { privacy }); } catch (x) { cd.ok = null; cd.sub = `not checked: ${privacy ? '' : 'attest.encedo.com: '}${x.message}`; break; }
       const test = K.TEST_SKIDS.includes(e.skid);
-      if (!r.ok) {
+      if (r.status !== 'valid') {
         if (test && P.accept.trial) { note(cd, e.seat, 'playground module without an Encedo device certificate'); tiers.push('playground'); continue; }
-        bad(cd, `seat ${e.seat}: the device certificate does not lead to the Encedo root (${r.reason})`);
+        bad(cd, !privacy ? `seat ${e.seat}: attest.encedo.com says the module is ${r.status} (revoked, or not an Encedo device)`
+          : /^revoked/.test(r.reason) ? `seat ${e.seat}: on the Encedo revocation list (${r.reason === 'revoked' ? 'the device certificate' : r.reason.slice(9)})`
+            : `seat ${e.seat}: the device certificate does not lead to the Encedo root (${r.reason})`);
         continue;
       }
-      const tier = r.chain.some((n) => /EPA/.test(n)) ? 'soft' : 'hard';
+      if (r.revocation === 'unchecked') { unchecked = r.why; note(cd, e.seat, `revocation not checked: ${r.why}`); }
+      const tier = r.assurance;
       tiers.push(tier === 'hard' ? 'PPA' : 'EPA');
       if (!P.accept.trial && !P.accept.levels.includes(tier)) bad(cd, `seat ${e.seat}: ${tier === 'hard' ? 'PPA' : 'EPA'}, the ceremony accepts ${levels}`);
-      if (e.assurance && e.assurance !== tier) note(cd, e.seat, `the record says ${e.assurance}, the certificate says ${tier}`);
+      if (e.assurance && e.assurance !== tier) note(cd, e.seat, `the record says ${e.assurance}, the check says ${tier}`);
     }
     group(cd);
-    if (cd.ok !== null) cd.sub = summarize(tiers);
+    if (cd.ok !== null) cd.sub = summarize(tiers, privacy, unchecked);
   }
 
   // --- the roster and the words ------------------------------------------------------------------
@@ -183,8 +190,9 @@ function group(c) {
   delete c._n;
 }
 
-function summarize(tiers) {
+function summarize(tiers, privacy, unchecked) {
   const n = {};
   for (const t of tiers) n[t] = (n[t] ?? 0) + 1;
-  return Object.entries(n).map(([t, c]) => `${c} ${t}`).join(', ') + ', device certificates to the Encedo root';
+  return Object.entries(n).map(([t, c]) => `${c} ${t}`).join(', ') + (!privacy ? ', confirmed by attest.encedo.com, none revoked'
+    : unchecked ? ', device certificates to the Encedo root; revocation lists not read' : ', device certificates to the Encedo root, none on the revocation lists (checked here)');
 }

@@ -18,10 +18,17 @@ setTimeout(async () => { console.error('FAIL timed out'); await closeBrowser(); 
 
 // KO_VIDEO=on: screencast of every tab, short pauses on the screens, captions, then one video (trial/video-encode.mjs).
 const VIDEO = process.env.KO_VIDEO === 'on';
+// KO_PRIVACY=on: the initiator ticks privacy mode; every tab then checks the modules itself (chain + CRLs).
+const PRIVACY = process.env.KO_PRIVACY === 'on';
 const frames = [], steps = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pause = (ms) => (VIDEO ? sleep(ms) : null);
 const step = (text, focus = 0) => steps.push({ t: Date.now() / 1000, text, focus });
+
+// KO_NETLOG=on: every request to Encedo (attest, pki), from the server (this process) and from the tabs.
+const NETLOG = process.env.KO_NETLOG === 'on', encedo = [];
+const isEncedo = (u) => /attest\.encedo\.com|pki\.encedo\.com/.test(u);
+if (NETLOG) { const f = globalThis.fetch; globalThis.fetch = (u, o) => { if (isEncedo(String(u))) encedo.push(`server ${o?.method ?? 'GET'} ${u}`); return f(u, o); }; }
 
 const free = () => new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const port = await free();
@@ -45,6 +52,7 @@ closeBrowser = async () => {
 class Tab {
   constructor(ws, name) { this.ws = ws; this.name = name; this.id = 0; this.wait = new Map(); this.errors = [];
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && this.wait.has(m.id)) { this.wait.get(m.id)(m); this.wait.delete(m.id); }
+      if (NETLOG && m.method === 'Network.requestWillBeSent' && m.params.request.method !== 'OPTIONS' && isEncedo(m.params.request.url)) encedo.push(`${this.name} ${m.params.request.method} ${m.params.request.url}`);
       if (m.method === 'Runtime.exceptionThrown') this.errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text);
       if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') this.errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
       if (m.method === 'Page.screencastFrame') {
@@ -58,6 +66,7 @@ class Tab {
     const tab = new Tab(ws, name);
     tab.idx = idx;
     await tab.send('Runtime.enable'); await tab.send('Page.enable');
+    if (NETLOG) await tab.send('Network.enable');
     if (VIDEO) {
       await tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await tab.send('Page.startScreencast', { format: 'jpeg', quality: 75, maxWidth: 1280, maxHeight: 900 });
@@ -99,6 +108,7 @@ try {
   step('Miejsce 1 podłącza swój moduł: logowanie i sprawdzenie atestacji');
   await a.click('Open a ceremony');
   await a.set('#ko-url', URLS[0]); await pause(1200);
+  if (PRIVACY) await a.eval(`document.querySelector('.tick input').click()`);
   await a.eval(`document.querySelector('#ko-url').form.requestSubmit()`);
   await a.until('the verdict', `document.querySelector('h1')?.textContent.includes('playground module')`);
   log(a, await a.h1()); await a.shot('E2-module.png'); await pause(2500);
@@ -109,8 +119,11 @@ try {
     lab.value = 'KO browser trial'; lab.dispatchEvent(new Event('input', {bubbles:true})); des.value = 'made in headless Chrome'; des.dispatchEvent(new Event('input', {bubbles:true})); return true; })()`);
   await a.eval(`(() => { const n = document.querySelector('input[type=number]'); n.value = '${n}'; n.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`);
   await a.until('the form again', `!!document.querySelector('input[type=number]')`);
-  await a.eval(`(() => { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'trial')); sel.value = 'trial'; sel.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`);
   await a.shot('E3-create.png'); await pause(3000);
+  // the same form with a type that has a choice of use (ED25519: sign only, or sign and agree)
+  const pickType = (t) => a.eval(`(() => { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'AES256')); sel.value = '${t}'; sel.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`);
+  await pickType('ED25519'); await sleep(300); await a.shot('E3-create-ed25519.png');
+  await pickType('AES256'); await sleep(300);
   step('Miejsce 1 tworzy klucze sesji w module i otwiera ceremonię');
   await a.click('Make the keys and open the ceremony');
   const link = await a.until('the link', `document.querySelector('.invite .blob')?.textContent`);
@@ -121,7 +134,7 @@ try {
     step(`Miejsce ${i + 2} otwiera link i widzi zaproszenie`, i + 1);
     await t.go(link);
     await t.until('the invitation', `document.querySelector('h1')?.textContent.startsWith('You are asked')`);
-    if (i === 0) await t.shot('E5-invite.png');
+    if (i === 0) { await t.shot('E5-invite.png'); log(t, `invite: ${await t.eval(`[...document.querySelectorAll('.status-grid > div')].find(d => d.textContent.startsWith('Module check'))?.textContent`)}`); }
     await pause(i === 0 ? 2500 : 1000);
     step(`Miejsce ${i + 2} podłącza moduł orch-key${i + 2} i zajmuje miejsce`, i + 1);
     await t.click('Connect my module');
@@ -157,7 +170,7 @@ try {
   const verdict = await a.until('the check', `(() => { const t = document.querySelector('h1')?.textContent ?? ''; return /^Valid|does not hold/.test(t) && t; })()`);
   await a.click('Check against my module');
   log(a, `module: ${await a.until('the module answer', `document.querySelector('.notice, .card-body > .stack-s .error')?.textContent`)}`);
-  log(a, `check: ${verdict}`);
+  log(a, `check: ${verdict} | ${await a.eval(`[...document.querySelectorAll('.vcheck')].find(d => d.textContent.includes('Genuine'))?.textContent`)}`);
   await a.shot('E10-check.png'); await pause(4000);
   if (VIDEO) {
     for (const t of tabs) await t.send('Page.stopScreencast');
@@ -170,6 +183,7 @@ try {
   }
   const errs = tabs.flatMap((t) => t.errors.map((e) => `${t.name}: ${e}`));
   console.log(errs.length ? `  console errors:\n    ${errs.join('\n    ')}` : '  no console errors');
+  if (NETLOG) { const n = new Map(); for (const e of encedo) n.set(e, (n.get(e) ?? 0) + 1); console.log(`  requests to Encedo:\n    ${[...n].map(([e, c]) => `${c}× ${e}`).join('\n    ') || 'none'}`); }
   console.log(`  screenshots in ${out}`);
 } catch (e) {
   console.error('FAIL', e.message);
