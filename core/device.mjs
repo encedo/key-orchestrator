@@ -13,7 +13,10 @@
 // assurance: 'hard' (PPA, Custody CA) or 'soft' (EPA, EPA Custody CA).
 import { crlCheck } from './x509.mjs';
 
-const verdicts = new Map();   // per page / process: one call per device certificate and way
+// key -> {at, r}: one call per device certificate and way, for VERDICT_TTL. The server keeps running,
+// so a module revoked later must not pass on an old answer; the CRLs behind it are re-read as often (x509.mjs).
+const verdicts = new Map();
+const VERDICT_TTL = 10 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -26,9 +29,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export async function checkDevice(attestSvc, Attest, jwt, crt, { privacy = false } = {}) {
   const key = `${privacy ? 'local' : 'encedo'}:${crt}`;
-  if (verdicts.has(key)) return verdicts.get(key);
+  const hit = verdicts.get(key);
+  if (hit && Date.now() - hit.at <= VERDICT_TTL) return hit.r;
+  verdicts.delete(key);
   const r = privacy ? await local(attestSvc, Attest, jwt, crt) : { ...(await validate(attestSvc, jwt, crt)), how: 'encedo' };
-  if (r.status === 'valid' && r.revocation !== 'unchecked') verdicts.set(key, r);   // unread lists: try again next time
+  if (r.status === 'valid' && r.revocation !== 'unchecked') verdicts.set(key, { at: Date.now(), r });   // unread lists: try again next time
+  if (verdicts.size > 1000) for (const [k, v] of verdicts) if (Date.now() - v.at > VERDICT_TTL) verdicts.delete(k);
   return r;
 }
 

@@ -2,7 +2,10 @@
 // the same file for everyone) are fetched, their signatures checked against the CA certificates of
 // the chain, and every certificate of the chain looked up in its issuer's list. Plain DER and Web
 // Crypto (ECDSA P-256 and RSA PKCS#1 v1.5 with SHA-256, what the Encedo PKI uses); browser and Node.
-const crls = new Map();   // url -> Promise<Uint8Array>, one fetch per page / process
+// url -> {at, bytes: Promise<Uint8Array>}. Read again after CRL_TTL: a server lives for weeks and must see
+// a revocation published after it started; a page sees one fetch per ceremony.
+const crls = new Map();
+export const CRL_TTL = 10 * 60 * 1000;
 
 /**
  * @param {string|Uint8Array} deviceCrt  base64 DER, PEM or bytes
@@ -20,8 +23,11 @@ export async function crlCheck(deviceCrt, caPems, { now = Date.now(), fetchFn = 
     if (!url) return { revoked: false, checked: false, why: `${cn(c.subject)} names no revocation list` };
     let l;
     try {
-      if (!crls.has(url)) crls.set(url, fetchFn(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then((b) => new Uint8Array(b)));
-      l = crl(await crls.get(url));
+      const hit = crls.get(url);
+      if (!hit || Date.now() - hit.at > CRL_TTL) {
+        crls.set(url, { at: Date.now(), bytes: fetchFn(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then((b) => new Uint8Array(b)) });
+      }
+      l = crl(await crls.get(url).bytes);
     } catch (e) { crls.delete(url); return { revoked: false, checked: false, why: `${url}: ${e.message}` }; }
     if (!eq(l.issuer, c.issuer)) return { revoked: false, checked: false, why: `${url} is not from ${cn(c.issuer)}` };
     if (!(await signedBy(l, up))) return { revoked: false, checked: false, why: `${url}: the signature does not verify` };
