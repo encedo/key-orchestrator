@@ -13,10 +13,11 @@
 // assurance: 'hard' (PPA, Custody CA) or 'soft' (EPA, EPA Custody CA).
 import { crlCheck } from './x509.mjs';
 
-// key -> {at, r}: one call per device certificate and way, for VERDICT_TTL. The server keeps running,
-// so a module revoked later must not pass on an old answer; the CRLs behind it are re-read as often (x509.mjs).
+// key -> {until, r}. Privacy mode: kept as long as the CRLs it was checked against (x509.mjs, the max-age
+// pki.encedo.com gives). attest.encedo.com says nothing about it, so its answer is kept ENCEDO_TTL.
+// The server keeps running: a module revoked later must not pass on an old answer.
 const verdicts = new Map();
-const VERDICT_TTL = 10 * 60 * 1000;
+const ENCEDO_TTL = 10 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -30,11 +31,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function checkDevice(attestSvc, Attest, jwt, crt, { privacy = false } = {}) {
   const key = `${privacy ? 'local' : 'encedo'}:${crt}`;
   const hit = verdicts.get(key);
-  if (hit && Date.now() - hit.at <= VERDICT_TTL) return hit.r;
+  if (hit && Date.now() < hit.until) return hit.r;
   verdicts.delete(key);
-  const r = privacy ? await local(attestSvc, Attest, jwt, crt) : { ...(await validate(attestSvc, jwt, crt)), how: 'encedo' };
-  if (r.status === 'valid' && r.revocation !== 'unchecked') verdicts.set(key, { at: Date.now(), r });   // unread lists: try again next time
-  if (verdicts.size > 1000) for (const [k, v] of verdicts) if (Date.now() - v.at > VERDICT_TTL) verdicts.delete(k);
+  const { until, ...r } = privacy ? await local(attestSvc, Attest, jwt, crt) : { ...(await validate(attestSvc, jwt, crt)), how: 'encedo', until: Date.now() + ENCEDO_TTL };
+  if (r.status === 'valid' && r.revocation !== 'unchecked') verdicts.set(key, { until, r });   // unread lists: try again next time
+  if (verdicts.size > 1000) for (const [k, v] of verdicts) if (Date.now() >= v.until) verdicts.delete(k);
   return r;
 }
 
@@ -46,7 +47,7 @@ async function local(attestSvc, Attest, jwt, crt) {
   const c = await crlCheck(crt, (await attestSvc.pki()).map((e) => e.pem));
   if (c.revoked) return { status: 'invalid', how: 'local', reason: c.who === d.chain[0] ? 'revoked' : `revoked: ${c.who}` };
   return { status: 'valid', how: 'local', assurance: d.chain.some((n) => /EPA/.test(n)) ? 'soft' : 'hard', chain: d.chain,
-    revocation: c.checked ? 'checked' : 'unchecked', ...(c.checked ? {} : { why: c.why }) };
+    revocation: c.checked ? 'checked' : 'unchecked', ...(c.checked ? { until: c.until } : { why: c.why }) };
 }
 
 /** The service limits requests per address (POST 1/s, burst 10): 429 is waited out. */

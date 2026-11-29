@@ -2,32 +2,43 @@
 // the same file for everyone) are fetched, their signatures checked against the CA certificates of
 // the chain, and every certificate of the chain looked up in its issuer's list. Plain DER and Web
 // Crypto (ECDSA P-256 and RSA PKCS#1 v1.5 with SHA-256, what the Encedo PKI uses); browser and Node.
-// url -> {at, bytes: Promise<Uint8Array>}. Read again after CRL_TTL: a server lives for weeks and must see
-// a revocation published after it started; a page sees one fetch per ceremony.
+// url -> {until, bytes: Promise<Uint8Array>}. A list is kept as long as pki.encedo.com allows
+// (Cache-Control max-age, now 3600 s), DEFAULT_TTL when it says nothing, never past its nextUpdate:
+// a server lives for weeks and must see a revocation published after it started.
 const crls = new Map();
-export const CRL_TTL = 10 * 60 * 1000;
+export const DEFAULT_TTL = 10 * 60 * 1000;
+const maxAge = (r) => { const m = /max-age=(\d+)/i.exec(r.headers?.get?.('cache-control') ?? ''); return m ? Number(m[1]) * 1000 : DEFAULT_TTL; };
 
 /**
  * @param {string|Uint8Array} deviceCrt  base64 DER, PEM or bytes
  * @param {Array<string>} caPems         the Encedo CA certificates (Attest#pki())
- * @returns {Promise<{revoked: false, checked: true} | {revoked: true, who: string} | {revoked: false, checked: false, why: string}>}
+ * @returns {Promise<{revoked: false, checked: true, until: number} | {revoked: true, who: string} | {revoked: false, checked: false, why: string}>}
+ *          until: when the first of the lists read is to be read again (ms)
  */
 export async function crlCheck(deviceCrt, caPems, { now = Date.now(), fetchFn = globalThis.fetch } = {}) {
   const pool = caPems.map((p) => cert(der(p)));
-  let c = cert(der(deviceCrt));
+  let c = cert(der(deviceCrt)), until = Infinity;
   for (let depth = 0; depth < 6; depth++) {
-    if (eq(c.issuer, c.subject)) return { revoked: false, checked: true };          // the root: nothing above it
+    if (eq(c.issuer, c.subject)) return { revoked: false, checked: true, until };          // the root: nothing above it
     const up = pool.find((p) => eq(p.subject, c.issuer));
     if (!up) return { revoked: false, checked: false, why: `no issuer for ${cn(c.subject)}` };
     const url = c.crl.find((u) => u.startsWith('https://'));
     if (!url) return { revoked: false, checked: false, why: `${cn(c.subject)} names no revocation list` };
     let l;
     try {
-      const hit = crls.get(url);
-      if (!hit || Date.now() - hit.at > CRL_TTL) {
-        crls.set(url, { at: Date.now(), bytes: fetchFn(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then((b) => new Uint8Array(b)) });
+      let hit = crls.get(url);
+      if (!hit || Date.now() >= hit.until) {
+        hit = { until: Infinity };                         // while the fetch runs, every caller waits for it
+        hit.bytes = fetchFn(url).then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          hit.until = Date.now() + maxAge(r);
+          return new Uint8Array(await r.arrayBuffer());
+        });
+        crls.set(url, hit);
       }
-      l = crl(await crls.get(url).bytes);
+      l = crl(await hit.bytes);
+      if (l.nextUpdate) hit.until = Math.min(hit.until, l.nextUpdate);
+      until = Math.min(until, hit.until);
     } catch (e) { crls.delete(url); return { revoked: false, checked: false, why: `${url}: ${e.message}` }; }
     if (!eq(l.issuer, c.issuer)) return { revoked: false, checked: false, why: `${url} is not from ${cn(c.issuer)}` };
     if (!(await signedBy(l, up))) return { revoked: false, checked: false, why: `${url}: the signature does not verify` };
