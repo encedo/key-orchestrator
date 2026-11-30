@@ -1,6 +1,6 @@
 # Key Orchestrator: server API
 
-The HTTP API of the Key Orchestrator service (`server/server.mjs`), version 0, 2026-11-27. The protocol that runs on top of it is in [KO1-CRYPTO.md](KO1-CRYPTO.md).
+The HTTP API of the Key Orchestrator service (`server/server.mjs`), version 1, 2026-11-29. The protocol that runs on top of it is in [KO1-CRYPTO.md](KO1-CRYPTO.md).
 
 ## What the server is
 
@@ -13,6 +13,7 @@ All state is in memory, on purpose. A restart drops every open ceremony; the par
 | | |
 |---|---|
 | Base URL | `https://orchestrator.encedo.com` (or your own instance, `KO_ORIGIN`) |
+| Paths | `/api/{version}/{action}`: `/api` the API tree, `v1` the version, then the action (`/api/v1/gate`, `/api/v1/c/{cid}/join`). A change that breaks a client gets `/api/v2/`, and `/api/v1/` stays until no page in use calls it. Before 2026-11-29 there was no version (`/api/gate`, …); those paths answer 404 now. |
 | Format | JSON in and out (`content-type: application/json`), UTF-8 |
 | Errors | an HTTP status and `{"error": "<message>"}` |
 | Accounts | none. The only credentials are a module attestation (to open or join) and a seat token (to post and to read). |
@@ -24,19 +25,19 @@ All state is in memory, on purpose. A restart drops every open ceremony; the par
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/api/config` | none | Instance settings for the page |
-| `GET` | `/api/gate` | none | A single-use nonce for the module attestation |
-| `POST` | `/api/c` | gate | Open a ceremony; the caller takes seat 1 |
-| `POST` | `/api/c/{cid}/join` | gate | Take the next free seat |
-| `GET` | `/api/c/{cid}` | none | Ceremony status |
-| `POST` | `/api/c/{cid}/msg` | seat token | Post one encrypted record |
-| `GET` | `/api/c/{cid}/msgs` | seat token (without: record 1 only) | Read the records for this seat, optionally by long poll |
+| `GET` | `/api/v1/config` | none | Instance settings for the page |
+| `GET` | `/api/v1/gate` | none | A single-use nonce for the module attestation |
+| `POST` | `/api/v1/c` | gate | Open a ceremony; the caller takes seat 1 |
+| `POST` | `/api/v1/c/{cid}/join` | gate | Take the next free seat |
+| `GET` | `/api/v1/c/{cid}` | none | Ceremony status |
+| `POST` | `/api/v1/c/{cid}/msg` | seat token | Post one encrypted record |
+| `GET` | `/api/v1/c/{cid}/msgs` | seat token (without: record 1 only) | Read the records for this seat, optionally by long poll |
 | `GET` | `/healthz` | none | Liveness |
 | `GET` | `/`, `/c/{cid}`, `/app.css`, `/app.js`, `/ceremony.js`, `/hem-sdk.js` | none | The page: five files |
 
 `{cid}` is the ceremony id: exactly 32 lowercase hex characters (16 bytes). A path with any other form matches no route: `404 {"error": "not found"}`.
 
-### GET /api/config
+### GET /api/v1/config
 
 Returns the settings the page needs.
 
@@ -58,9 +59,9 @@ Returns the settings the page needs.
 | `gate` | `false` only in local development (`KO_GATE=off`): no attestation is asked for |
 | `attest` | The attestation service this instance uses |
 
-### GET /api/gate
+### GET /api/v1/gate
 
-Issues a nonce for the module attestation that `POST /api/c` and `POST /api/c/{cid}/join` require.
+Issues a nonce for the module attestation that `POST /api/v1/c` and `POST /api/v1/c/{cid}/join` require.
 
 ```json
 { "nonce": "<base64, 32 bytes>", "aud": "ko1-gate", "expires": 1795700000 }
@@ -97,7 +98,7 @@ The module's attestation key id (the JWT header `kid`, its SKID) is kept with th
 - `gate: wrong audience`
 - `gate: the module is not attested (<status>)`
 
-### POST /api/c
+### POST /api/v1/c
 
 Opens a ceremony. The caller gets seat 1.
 
@@ -129,7 +130,7 @@ The ceremony lives **12 hours** from this moment. After that it is gone: `404`, 
 | 403 | the gate (above) |
 | 503 | `too many open ceremonies` (`KO_MAX_CEREMONIES`, 500 by default) |
 
-### POST /api/c/{cid}/join
+### POST /api/v1/c/{cid}/join
 
 Takes the next free seat. Seats are numbered in the order they are taken: 2, 3, …
 
@@ -148,7 +149,7 @@ Takes the next free seat. Seats are numbered in the order they are taken: 2, 3, 
 
 One module, one seat. The exception is the playground attestation key, which all playground modules share: with `KO_TRIAL=on` it may hold several seats. With `KO_GATE=off` there is no module to compare and the check is skipped. The participants' clients refuse a roster with a repeated module as well (KO1-CRYPTO.md, section 6).
 
-### GET /api/c/{cid}
+### GET /api/v1/c/{cid}
 
 **Response:**
 
@@ -158,7 +159,7 @@ One module, one seat. The exception is the playground attestation key, which all
 
 `seated` is the number of seats taken, `records` the number of records posted so far, and `expires` a Unix time in seconds.
 
-### POST /api/c/{cid}/msg
+### POST /api/v1/c/{cid}/msg
 
 Posts one encrypted record as the holder of a seat.
 
@@ -190,7 +191,7 @@ The server stores the record together with the seat of the token, `to` and the t
 | 413 | `body too large` (over 64 KiB) |
 | 507 | `the ceremony is full` (4 000 records) |
 
-### GET /api/c/{cid}/msgs
+### GET /api/v1/c/{cid}/msgs
 
 Reads the records after a given number that are meant for the reader.
 
@@ -332,19 +333,19 @@ The server can withhold, delay or reorder records, or refuse a seat. It cannot a
 KO_GATE=off KO_TRIAL=on node server/server.mjs &
 
 CID=$(openssl rand -hex 16)
-curl -s localhost:8090/api/c -H 'content-type: application/json' -d "{\"cid\":\"$CID\",\"n\":2}"
+curl -s localhost:8090/api/v1/c -H 'content-type: application/json' -d "{\"cid\":\"$CID\",\"n\":2}"
 # {"seat":1,"seatToken":"Xq…"}
-curl -s localhost:8090/api/c/$CID/join -H 'content-type: application/json' -d '{}'
+curl -s localhost:8090/api/v1/c/$CID/join -H 'content-type: application/json' -d '{}'
 # {"seat":2,"seatToken":"9d…"}
-curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+curl -s localhost:8090/api/v1/c/$CID/msg -H 'content-type: application/json' \
      -H 'authorization: Seat Xq…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"AAAA"}}'
 # {"seq":1}
-curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+curl -s localhost:8090/api/v1/c/$CID/msg -H 'content-type: application/json' \
      -H 'authorization: Seat 9d…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"BBBB"},"to":1}'
 # {"seq":2}
-curl -s "localhost:8090/api/c/$CID/msgs?after=0&wait=5" -H 'authorization: Seat Xq…'
+curl -s "localhost:8090/api/v1/c/$CID/msgs?after=0&wait=5" -H 'authorization: Seat Xq…'
 # {"recs":[{"seq":1,"seat":1,"rec":{…}},{"seq":2,"seat":2,"to":1,"rec":{…}}]}
-curl -s "localhost:8090/api/c/$CID/msgs"
+curl -s "localhost:8090/api/v1/c/$CID/msgs"
 # {"recs":[{"seq":1,"seat":1,"rec":{…}}]}           no token: record 1 only
 ```
 

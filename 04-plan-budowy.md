@@ -113,11 +113,11 @@ hem-keys-orchestrator/
 
 | Wywołanie | Co robi |
 |---|---|
-| `GET /api/gate` | wydaje `nonce` do atestacji modułu |
-| `POST /api/c` | otwiera ceremonię (N miejsc), zajmuje miejsce 1 — wymaga atestacji modułu |
-| `POST /api/c/<cid>/join` | zajmuje kolejne miejsce — wymaga atestacji modułu; zwraca żeton miejsca |
-| `POST /api/c/<cid>/msg` | dokłada zaszyfrowaną wiadomość (żeton miejsca) |
-| `GET /api/c/<cid>/msgs?after=` | oddaje szyfrogramy od podanego numeru; czeka do 25 s, gdy nic nowego |
+| `GET /api/v1/gate` | wydaje `nonce` do atestacji modułu |
+| `POST /api/v1/c` | otwiera ceremonię (N miejsc), zajmuje miejsce 1 — wymaga atestacji modułu |
+| `POST /api/v1/c/<cid>/join` | zajmuje kolejne miejsce — wymaga atestacji modułu; zwraca żeton miejsca |
+| `POST /api/v1/c/<cid>/msg` | dokłada zaszyfrowaną wiadomość (żeton miejsca) |
+| `GET /api/v1/c/<cid>/msgs?after=` | oddaje szyfrogramy od podanego numeru; czeka do 25 s, gdy nic nowego |
 
 Serwer widzi szyfrogramy, numery miejsc, czasy i SKID modułu przy wejściu. Treści nie czyta (klucz
 tablicy pochodzi z fragmentu linku). Konfiguracja ze zmiennych środowiska: adres publiczny, port,

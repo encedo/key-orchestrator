@@ -27,7 +27,7 @@ const people = URLS.slice(0, n).map((url, i) => {
 });
 
 // The gate refuses a seat without a device attestation.
-const bare = await fetch(`${base}/api/c`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cid: 'ab'.repeat(16), n: 2 }) });
+const bare = await fetch(`${base}/api/v1/c`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cid: 'ab'.repeat(16), n: 2 }) });
 console.log(`  seat without an attestation: HTTP ${bare.status} ${(await bare.json()).error}`);
 
 const P = makeParams({ n, result: { type: 'ED25519', label: `KO http n${n}` }, accept: { levels: ['soft'], trial: true }, origin: base });

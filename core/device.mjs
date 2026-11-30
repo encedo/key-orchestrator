@@ -6,12 +6,12 @@
 //                     revocation lists. The token and the certificate go to Encedo.
 //   privacy mode      the device certificate is checked here, up to the pinned Encedo root
 //                     (Attest#verifyDevice), and against the Encedo revocation lists (core/x509.mjs).
-//                     Only the CA certificates and the CRLs are fetched, the same files for everyone;
-//                     nothing about the module leaves. Not checked: Encedo's register of issued
+//                     Only the CA certificates and the CRLs are fetched, from pki.encedo.com, the same
+//                     files for everyone; attest.encedo.com is not asked, nothing about the module leaves. Not checked: Encedo's register of issued
 //                     certificates. `revocation` says whether the lists could be read.
 //
 // assurance: 'hard' (PPA, Custody CA) or 'soft' (EPA, EPA Custody CA).
-import { crlCheck } from './x509.mjs';
+import { crlCheck, encedoCas } from './x509.mjs';
 
 // key -> {until, r}. Privacy mode: kept as long as the CRLs it was checked against (x509.mjs, the max-age
 // pki.encedo.com gives). attest.encedo.com says nothing about it, so its answer is kept ENCEDO_TTL.
@@ -42,9 +42,10 @@ export async function checkDevice(attestSvc, Attest, jwt, crt, { privacy = false
 async function local(attestSvc, Attest, jwt, crt) {
   const v = await Attest.verify(jwt);
   if (!v.point) return { status: 'invalid', how: 'local', reason: 'token' };
-  const d = await attestSvc.verifyDevice(v.point, crt);
+  const cas = await encedoCas();
+  const d = await attestSvc.verifyDevice(v.point, crt, { cas });
   if (!d.ok) return { status: 'invalid', how: 'local', reason: d.reason };
-  const c = await crlCheck(crt, (await attestSvc.pki()).map((e) => e.pem));
+  const c = await crlCheck(crt, cas);
   if (c.revoked) return { status: 'invalid', how: 'local', reason: c.who === d.chain[0] ? 'revoked' : `revoked: ${c.who}` };
   return { status: 'valid', how: 'local', assurance: d.chain.some((n) => /EPA/.test(n)) ? 'soft' : 'hard', chain: d.chain,
     revocation: c.checked ? 'checked' : 'unchecked', ...(c.checked ? { until: c.until } : { why: c.why }) };

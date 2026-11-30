@@ -3,6 +3,27 @@
 // KO_PRIVACY=on: privacy mode (device certificates checked locally, not by attest.encedo.com)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { HEM, Attest, entropyToMnemonic } from '../../hem-sdk-js/hem-sdk.js';
+import https from 'node:https';
+
+// KO_NETLOG=on: every request sent (node:https, the SDK; fetch, the CA files and CRLs), counted per host and path, printed at the end.
+const net = new Map();
+if (process.env.KO_NETLOG === 'on') {
+  const orig = https.request;
+  https.request = function (u, o, ...rest) {
+    const url = typeof u === 'string' || u instanceof URL ? new URL(u) : null;
+    const host = url?.host ?? u.hostname ?? u.host, method = (url ? o?.method : u.method) ?? 'GET';
+    const path = (url?.pathname ?? u.path ?? '').replace(/[0-9a-f]{32,}/g, '{kid}').replace(/attestation\/[^/]+$/, 'attestation/{nonce}').replace(/random\/\d+/, 'random/{n}');
+    const k = `${host}|${method} ${path}`;
+    net.set(k, (net.get(k) ?? 0) + 1);
+    return orig.call(this, u, o, ...rest);
+  };
+  const of = globalThis.fetch;
+  globalThis.fetch = function (u, o) {
+    const url = new URL(String(u?.url ?? u)), k = `${url.host}|${o?.method ?? 'GET'} ${url.pathname} (fetch)`;
+    net.set(k, (net.get(k) ?? 0) + 1);
+    return of.call(this, u, o);
+  };
+}
 import { URLS, USER } from './instances.mjs';
 import { makeParams } from '../core/ko1.mjs';
 import { Participant } from '../core/ceremony.mjs';
@@ -44,6 +65,11 @@ console.log(`\nresult kid: ${[...kids].join(', ')}   same in all ${n}: ${kids.si
 console.log(`fingerprint the same everywhere: ${words.size === 1}`);
 console.log(`chains: ${records.map((r) => `seat ${r.chain.seat}: ${r.chain.keys.map((k) => k.of).join(' > ')}`).join(' | ')}`);
 console.log(`logins per participant: ${people.map((p) => p.logins()).join(', ')}   time ${ms()}`);
+if (net.size) {
+  const by = new Map();
+  for (const [k, c] of net) { const [h, r] = k.split('|'); if (!by.has(h)) by.set(h, []); by.get(h).push([r, c]); }
+  for (const [h, rs] of by) { console.log(`\n${h}: ${rs.reduce((a, [, c]) => a + c, 0)}`); for (const [r, c] of rs.sort()) console.log(`  ${String(c).padStart(3)}  ${r}`); }
+}
 mkdirSync(new URL('./records/', import.meta.url), { recursive: true });
 const file = new URL(`./records/${P.cid}.json`, import.meta.url);
 writeFileSync(file, JSON.stringify(records[0], null, 1));

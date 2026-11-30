@@ -2,16 +2,48 @@
 // the same file for everyone) are fetched, their signatures checked against the CA certificates of
 // the chain, and every certificate of the chain looked up in its issuer's list. Plain DER and Web
 // Crypto (ECDSA P-256 and RSA PKCS#1 v1.5 with SHA-256, what the Encedo PKI uses); browser and Node.
-// url -> {until, bytes: Promise<Uint8Array>}. A list is kept as long as pki.encedo.com allows
-// (Cache-Control max-age, now 3600 s), DEFAULT_TTL when it says nothing, never past its nextUpdate:
-// a server lives for weeks and must see a revocation published after it started.
-const crls = new Map();
+// The CA certificates come from pki.encedo.com too (encedoCas): trust is the pinned SHA-256 of the root
+// and of the device CAs (hem-sdk, Attest#verifyDevice), not where the files were read, so privacy mode
+// asks attest.encedo.com nothing.
+// url -> {until, bytes: Promise<Uint8Array>}. A file is kept as long as pki.encedo.com allows
+// (Cache-Control max-age, now 3600 s), DEFAULT_TTL when it says nothing, a list never past its
+// nextUpdate: a server lives for weeks and must see a revocation published after it started.
+const files = new Map();
 export const DEFAULT_TTL = 10 * 60 * 1000;
+export const PKI = 'https://pki.encedo.com';
+export const CA_FILES = ['root-ca.pem', 'intermediates-chain.pem', 'epa-intermediates-chain.pem'];
 const maxAge = (r) => { const m = /max-age=(\d+)/i.exec(r.headers?.get?.('cache-control') ?? ''); return m ? Number(m[1]) * 1000 : DEFAULT_TTL; };
+
+/** One file of pki.encedo.com; while a fetch runs, every caller waits for it. */
+function get(url, fetchFn) {
+  let hit = files.get(url);
+  if (!hit || Date.now() >= hit.until) {
+    hit = { until: Infinity };
+    hit.bytes = fetchFn(url).then(async (r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      hit.until = Date.now() + maxAge(r);
+      return new Uint8Array(await r.arrayBuffer());
+    });
+    hit.bytes.catch(() => { if (files.get(url) === hit) files.delete(url); });
+    files.set(url, hit);
+  }
+  return hit;
+}
+
+/**
+ * The Encedo CA certificates (root, attestation, custody, EPA custody) from pki.encedo.com, as PEM.
+ * @returns {Promise<Array<string>>}
+ */
+export async function encedoCas({ fetchFn = globalThis.fetch } = {}) {
+  const texts = await Promise.all(CA_FILES.map(async (f) => new TextDecoder().decode(await get(`${PKI}/${f}`, fetchFn).bytes)));
+  const pems = [...new Set(texts.flatMap((t) => t.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? []))];
+  if (!pems.length) throw new Error(`${PKI}: no certificates`);
+  return pems;
+}
 
 /**
  * @param {string|Uint8Array} deviceCrt  base64 DER, PEM or bytes
- * @param {Array<string>} caPems         the Encedo CA certificates (Attest#pki())
+ * @param {Array<string>} caPems         the Encedo CA certificates (encedoCas())
  * @returns {Promise<{revoked: false, checked: true, until: number} | {revoked: true, who: string} | {revoked: false, checked: false, why: string}>}
  *          until: when the first of the lists read is to be read again (ms)
  */
@@ -26,20 +58,11 @@ export async function crlCheck(deviceCrt, caPems, { now = Date.now(), fetchFn = 
     if (!url) return { revoked: false, checked: false, why: `${cn(c.subject)} names no revocation list` };
     let l;
     try {
-      let hit = crls.get(url);
-      if (!hit || Date.now() >= hit.until) {
-        hit = { until: Infinity };                         // while the fetch runs, every caller waits for it
-        hit.bytes = fetchFn(url).then(async (r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          hit.until = Date.now() + maxAge(r);
-          return new Uint8Array(await r.arrayBuffer());
-        });
-        crls.set(url, hit);
-      }
+      const hit = get(url, fetchFn);
       l = crl(await hit.bytes);
       if (l.nextUpdate) hit.until = Math.min(hit.until, l.nextUpdate);
       until = Math.min(until, hit.until);
-    } catch (e) { crls.delete(url); return { revoked: false, checked: false, why: `${url}: ${e.message}` }; }
+    } catch (e) { files.delete(url); return { revoked: false, checked: false, why: `${url}: ${e.message}` }; }
     if (!eq(l.issuer, c.issuer)) return { revoked: false, checked: false, why: `${url} is not from ${cn(c.issuer)}` };
     if (!(await signedBy(l, up))) return { revoked: false, checked: false, why: `${url}: the signature does not verify` };
     if (l.nextUpdate && l.nextUpdate < now) return { revoked: false, checked: false, why: `${url} is out of date` };

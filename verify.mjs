@@ -2,7 +2,7 @@
 // Checks a KO1 ceremony record without the service:  node verify.mjs ko1-<cid>.json [--privacy|--offline]
 // By default each module is checked by attest.encedo.com (certificate path, registry, revocation).
 // --privacy  checks the device certificates here, up to the pinned Encedo root and against the Encedo
-//            CRLs: only the CA certificates and the CRLs are fetched, nothing about the modules leaves.
+//            CRLs: only the CA certificates and the CRLs are fetched (pki.encedo.com), attest.encedo.com is not asked.
 // --offline  no network at all: the device check is skipped.
 import { readFileSync } from 'node:fs';
 import { Attest, entropyToMnemonic } from './vendor/hem-sdk/hem-sdk.browser.js';

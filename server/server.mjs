@@ -119,13 +119,13 @@ function newSeat(c, skid) {
 }
 
 const routes = [
-  ['GET', /^\/api\/config$/, async () => ({ origin: CFG.origin, trial: CFG.trial, maxSeats: CFG.maxSeats, gate: CFG.gate, attest: CFG.attest })],
-  ['GET', /^\/api\/gate$/, async () => {
+  ['GET', /^\/api\/v1\/config$/, async () => ({ origin: CFG.origin, trial: CFG.trial, maxSeats: CFG.maxSeats, gate: CFG.gate, attest: CFG.attest })],
+  ['GET', /^\/api\/v1\/gate$/, async () => {
     const nonce = randomBytes(32).toString('base64');
     nonces.set(nonce, now() + NONCE_TTL);
     return { nonce, aud: 'ko1-gate', expires: Math.floor((now() + NONCE_TTL) / 1000) };
   }],
-  ['POST', /^\/api\/c$/, async (req, m, body) => {
+  ['POST', /^\/api\/v1\/c$/, async (req, m, body) => {
     const { cid, n } = body;
     if (!/^[0-9a-f]{32}$/.test(cid ?? '') || ceremonies.has(cid)) throw httpErr(400, 'bad or used ceremony id');
     if (!Number.isInteger(n) || n < 2 || n > CFG.maxSeats) throw httpErr(400, `seats: 2..${CFG.maxSeats}`);
@@ -137,18 +137,18 @@ const routes = [
     ceremonies.set(cid, c);
     return newSeat(c, skid);
   }],
-  ['POST', /^\/api\/c\/([0-9a-f]{32})\/join$/, async (req, m, body) => {
+  ['POST', /^\/api\/v1\/c\/([0-9a-f]{32})\/join$/, async (req, m, body) => {
     const c = cer(m[1]);
     if (c.seats.size >= c.n) throw httpErr(409, 'every seat is taken');
     const skid = await gateCheck(body.gate, c.privacy);
     if (c.seats.size >= c.n) throw httpErr(409, 'every seat is taken');
     return newSeat(c, skid);
   }],
-  ['GET', /^\/api\/c\/([0-9a-f]{32})$/, async (req, m) => {
+  ['GET', /^\/api\/v1\/c\/([0-9a-f]{32})$/, async (req, m) => {
     const c = cer(m[1]);
     return { n: c.n, seated: c.seats.size, records: c.recs.length, expires: Math.floor(c.expires / 1000) };
   }],
-  ['POST', /^\/api\/c\/([0-9a-f]{32})\/msg$/, async (req, m, body) => {
+  ['POST', /^\/api\/v1\/c\/([0-9a-f]{32})\/msg$/, async (req, m, body) => {
     const c = cer(m[1]);
     const seat = c.seats.get(seatTokenOf(req));
     if (!seat) throw httpErr(403, 'not a seat of this ceremony');
@@ -162,7 +162,7 @@ const routes = [
     for (const w of c.waiters) w();
     return { seq: r.seq };
   }],
-  ['GET', /^\/api\/c\/([0-9a-f]{32})\/msgs$/, async (req, m, body, url) => {
+  ['GET', /^\/api\/v1\/c\/([0-9a-f]{32})\/msgs$/, async (req, m, body, url) => {
     // A seat reads every record without `to`, the ones to it and its own; without a seat token, record 1
     // only (the parameters, which a person reads before taking a seat).
     const c = cer(m[1]);

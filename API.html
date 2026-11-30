@@ -72,11 +72,11 @@ a { color: var(--accent); }
     <a href="#flow">Flow</a>
     <a href="#gate">The gate</a>
     <div class="h">Endpoints</div>
-    <a href="#config"><span class="m get">GET</span><code>/api/config</code></a>
-    <a href="#gatenonce"><span class="m get">GET</span><code>/api/gate</code></a>
-    <a href="#open"><span class="m post">POST</span><code>/api/c</code></a>
+    <a href="#config"><span class="m get">GET</span><code>/api/v1/config</code></a>
+    <a href="#gatenonce"><span class="m get">GET</span><code>/api/v1/gate</code></a>
+    <a href="#open"><span class="m post">POST</span><code>/api/v1/c</code></a>
     <a href="#join"><span class="m post">POST</span><code>…/join</code></a>
-    <a href="#status"><span class="m get">GET</span><code>/api/c/{cid}</code></a>
+    <a href="#status"><span class="m get">GET</span><code>/api/v1/c/{cid}</code></a>
     <a href="#msg"><span class="m post">POST</span><code>…/msg</code></a>
     <a href="#msgs"><span class="m get">GET</span><code>…/msgs</code></a>
     <a href="#other"><span class="m get">GET</span><code>/healthz</code>, static</a>
@@ -91,11 +91,12 @@ a { color: var(--accent); }
 
   <main>
     <section id="about">
-      <div class="eyebrow">Key Orchestrator · server API · v0 · 2026-11-27</div>
+      <div class="eyebrow">Key Orchestrator · server API · v1 · 2026-11-29</div>
       <h1>A contact box for one key in N modules</h1>
       <p class="lede">The server keeps the ceremony messages and serves the page. It cannot read the messages: each one is encrypted on the participant's device with a key from the link secret, which stays in the URL fragment. Its one check is that opening a ceremony or taking a seat needs a fresh attestation of an Encedo HEM module. State is in memory, on purpose: a restart drops every open ceremony and the participants start a new one.</p>
       <div class="facts">
         <div class="fact"><b>Base URL</b><code>https://orchestrator.encedo.com</code></div>
+        <div class="fact"><b>Paths</b><code>/api/v1/…</code></div>
         <div class="fact"><b>Format</b>JSON in and out, UTF-8</div>
         <div class="fact"><b>Errors</b>HTTP status + <code>{"error": "…"}</code></div>
         <div class="fact"><b>Credentials</b>module attestation (open, join), seat token (post, read)</div>
@@ -111,30 +112,30 @@ sequenceDiagram
   participant S as Server
   participant A as attest.encedo.com
   participant P as Participant page
-  I->>S: GET /api/gate
+  I->>S: GET /api/v1/gate
   S-->>I: nonce, aud ko1-gate
   Note over I: own module attests nonce
-  I->>S: POST /api/c {cid, n, gate}
+  I->>S: POST /api/v1/c {cid, n, gate}
   S->>A: POST /v1/device/validate
   A-->>S: valid
   S-->>I: seat 1, seatToken
-  I->>S: POST /api/c/{cid}/msg (params, seat)
+  I->>S: POST /api/v1/c/{cid}/msg (params, seat)
   Note over I,P: link <origin>/c/{cid}#<secret> sent outside the service
-  P->>S: GET /api/c/{cid}/msgs (no token)
+  P->>S: GET /api/v1/c/{cid}/msgs (no token)
   S-->>P: record 1, the parameters
-  P->>S: GET /api/gate, then POST /api/c/{cid}/join {gate}
+  P->>S: GET /api/v1/gate, then POST /api/v1/c/{cid}/join {gate}
   S-->>P: seat 2, seatToken
   loop until the ceremony ends
-    P->>S: GET /api/c/{cid}/msgs?after=k&wait=20 (seat token)
+    P->>S: GET /api/v1/c/{cid}/msgs?after=k&wait=20 (seat token)
     S-->>P: new records for seat 2
-    P->>S: POST /api/c/{cid}/msg
+    P->>S: POST /api/v1/c/{cid}/msg
   end
       </pre>
     </section>
 
     <section id="gate">
       <h2>The gate</h2>
-      <p>Opening and joining need a device attestation (no <code>kid</code>) on a nonce from <code>GET /api/gate</code>. The client asks its own module for it and sends:</p>
+      <p>Opening and joining need a device attestation (no <code>kid</code>) on a nonce from <code>GET /api/v1/gate</code>. The client asks its own module for it and sends:</p>
 <pre><code>"gate": { "jwt": "&lt;attestation JWT&gt;", "crt": "&lt;base64 DER, the module's attestation certificate&gt;" }</code></pre>
       <ol class="steps">
         <li>The JWT is readable, and its <code>nonce</code> (base64 or base64url) was issued here, is unexpired and unused. It is consumed now, whatever happens next.</li>
@@ -149,7 +150,7 @@ sequenceDiagram
       <p><code>{cid}</code> is the ceremony id: exactly 32 lowercase hex characters (16 bytes); a path with any other form matches no route: <code>404 not found</code>.</p>
 
       <article class="ep" id="config">
-        <h3><span class="m get">GET</span><span class="path">/api/config</span><span class="auth">no auth</span></h3>
+        <h3><span class="m get">GET</span><span class="path">/api/v1/config</span><span class="auth">no auth</span></h3>
         <p>Settings the page needs.</p>
 <pre><code>{ "origin": "https://orchestrator.encedo.com", "trial": false, "maxSeats": 16,
   "gate": true, "attest": "https://attest.encedo.com" }</code></pre>
@@ -164,13 +165,13 @@ sequenceDiagram
       </article>
 
       <article class="ep" id="gatenonce">
-        <h3><span class="m get">GET</span><span class="path">/api/gate</span><span class="auth">no auth</span></h3>
+        <h3><span class="m get">GET</span><span class="path">/api/v1/gate</span><span class="auth">no auth</span></h3>
         <p>A nonce for the gate attestation: valid 5 minutes, one use. <code>expires</code> is Unix seconds.</p>
 <pre><code>{ "nonce": "&lt;base64, 32 bytes&gt;", "aud": "ko1-gate", "expires": 1795700000 }</code></pre>
       </article>
 
       <article class="ep" id="open">
-        <h3><span class="m post">POST</span><span class="path">/api/c</span><span class="auth">gate</span></h3>
+        <h3><span class="m post">POST</span><span class="path">/api/v1/c</span><span class="auth">gate</span></h3>
         <p>Opens a ceremony; the caller takes seat 1. The ceremony lives 12 hours from now.</p>
         <div class="two">
           <div><span class="lbl">Request</span>
@@ -195,7 +196,7 @@ sequenceDiagram
       </article>
 
       <article class="ep" id="join">
-        <h3><span class="m post">POST</span><span class="path">/api/c/{cid}/join</span><span class="auth">gate</span></h3>
+        <h3><span class="m post">POST</span><span class="path">/api/v1/c/{cid}/join</span><span class="auth">gate</span></h3>
         <p>Takes the next free seat; seats are numbered in the order they are taken.</p>
         <div class="two">
           <div><span class="lbl">Request</span><pre><code>{ "gate": { "jwt": "…", "crt": "…" } }</code></pre></div>
@@ -212,13 +213,13 @@ sequenceDiagram
       </article>
 
       <article class="ep" id="status">
-        <h3><span class="m get">GET</span><span class="path">/api/c/{cid}</span><span class="auth">no auth</span></h3>
+        <h3><span class="m get">GET</span><span class="path">/api/v1/c/{cid}</span><span class="auth">no auth</span></h3>
 <pre><code>{ "n": 5, "seated": 3, "records": 12, "expires": 1795743200 }</code></pre>
         <p>Seats taken, records posted so far, expiry in Unix seconds. <code>404</code> when unknown or expired.</p>
       </article>
 
       <article class="ep" id="msg">
-        <h3><span class="m post">POST</span><span class="path">/api/c/{cid}/msg</span><span class="auth">Authorization: Seat &lt;seatToken&gt;</span></h3>
+        <h3><span class="m post">POST</span><span class="path">/api/v1/c/{cid}/msg</span><span class="auth">Authorization: Seat &lt;seatToken&gt;</span></h3>
         <p>Posts one encrypted record. The server stores it with the seat of the token, <code>to</code> and the time; a sender seat the client names is never stored.</p>
         <p><code>to</code> is optional: the one seat the record is for (1 to <code>n</code>, not the sender's). Without it the record is for every seat. The page sets it on the <code>pq</code> messages only. It is a delivery hint; the reader checks the <code>to</code> inside the record.</p>
         <div class="two">
@@ -240,7 +241,7 @@ sequenceDiagram
       </article>
 
       <article class="ep" id="msgs">
-        <h3><span class="m get">GET</span><span class="path">/api/c/{cid}/msgs?after=&amp;wait=</span><span class="auth">Authorization: Seat &lt;seatToken&gt; (optional)</span></h3>
+        <h3><span class="m get">GET</span><span class="path">/api/v1/c/{cid}/msgs?after=&amp;wait=</span><span class="auth">Authorization: Seat &lt;seatToken&gt; (optional)</span></h3>
         <p>Records with <code>seq</code> greater than <code>after</code> (default 0) that are meant for the reader. With <code>wait</code> (seconds, at most 25) the call is a long poll: it returns as soon as such a record arrives, when the time runs out, or when the client goes away. The page reads with <code>after=&lt;last seq&gt;&amp;wait=20</code> in a loop, without a token until it has a seat.</p>
         <div class="tbl"><table>
           <tr><th>Reader</th><th>Gets</th></tr>
@@ -350,22 +351,22 @@ aad     = "KO1" || cid (16 B) || u32be(seat)       seat = the one the server rep
 <pre><code>KO_GATE=off KO_TRIAL=on node server/server.mjs &amp;
 
 CID=$(openssl rand -hex 16)
-curl -s localhost:8090/api/c -H 'content-type: application/json' -d "{\"cid\":\"$CID\",\"n\":2}"
+curl -s localhost:8090/api/v1/c -H 'content-type: application/json' -d "{\"cid\":\"$CID\",\"n\":2}"
 # {"seat":1,"seatToken":"Xq…"}
-curl -s localhost:8090/api/c/$CID/join -H 'content-type: application/json' -d '{}'
+curl -s localhost:8090/api/v1/c/$CID/join -H 'content-type: application/json' -d '{}'
 # {"seat":2,"seatToken":"9d…"}
-curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+curl -s localhost:8090/api/v1/c/$CID/msg -H 'content-type: application/json' \
      -H 'authorization: Seat Xq…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"AAAA"}}'
 # {"seq":1}
-curl -s localhost:8090/api/c/$CID/msg -H 'content-type: application/json' \
+curl -s localhost:8090/api/v1/c/$CID/msg -H 'content-type: application/json' \
      -H 'authorization: Seat 9d…' -d '{"rec":{"iv":"AAAAAAAAAAAAAAAA","ct":"BBBB"},"to":1}'
 # {"seq":2}
-curl -s "localhost:8090/api/c/$CID/msgs?after=0&amp;wait=5" -H 'authorization: Seat Xq…'
+curl -s "localhost:8090/api/v1/c/$CID/msgs?after=0&amp;wait=5" -H 'authorization: Seat Xq…'
 # {"recs":[{"seq":1,"seat":1,"rec":{…}},{"seq":2,"seat":2,"to":1,"rec":{…}}]}
-curl -s "localhost:8090/api/c/$CID/msgs"
+curl -s "localhost:8090/api/v1/c/$CID/msgs"
 # {"recs":[{"seq":1,"seat":1,"rec":{…}}]}           no token: record 1 only</code></pre>
     </section>
 
-    <footer>Same content as <code>API.md</code> in the repository. Written from <code>server/server.mjs</code> and <code>deploy/nginx/</code> as of 2026-11-27.</footer>
+    <footer>Same content as <code>API.md</code> in the repository. Written from <code>server/server.mjs</code> and <code>deploy/nginx/</code> as of 2026-11-29.</footer>
   </main>
 </div>

@@ -99,7 +99,7 @@ function privacyTick(key, on, set, ceremony) {
     info(key, 'Do not ask Encedo about the modules')),
   more(key,
     para('Off (default).', 'attest.encedo.com checks each module: the certificate path, the register of issued certificates and the revocation lists. The module\'s attestation and certificate go to Encedo.'),
-    para('On.', 'The certificate path and the Encedo revocation lists are checked in this page. Only the CA certificates and the lists are fetched, the same files for everyone; nothing about the module leaves. Not checked: Encedo\'s register of issued certificates.'),
+    para('On.', 'The certificate path and the Encedo revocation lists are checked in this page. Only the CA certificates and the lists are fetched, from pki.encedo.com, the same files for everyone; attest.encedo.com is not asked and nothing about the module leaves. Not checked: Encedo\'s register of issued certificates.'),
     ceremony ? h('p', {}, 'You set it for the whole ceremony: the invitation carries it, and every participant checks the modules this way.') : null)];
 }
 
@@ -484,7 +484,7 @@ function E8() {
 const CHECK_INFO = {
   params: 'TH0 is recomputed from the parameters. Type, label, number of seats and the accepted modules are read from them.',
   seats: 'For each seat: the session key and the post-quantum key are attested by the same module, answer the join nonce of this ceremony, and were made in the module, not imported.',
-  devices: 'attest.encedo.com checks each module: its device certificate, the register of issued certificates and the revocation lists, and says PPA (Custody CA) or EPA (EPA Custody CA). In privacy mode the certificate path and the Encedo revocation lists are checked here; only the CA certificates and the lists are fetched.',
+  devices: 'attest.encedo.com checks each module: its device certificate, the register of issued certificates and the revocation lists, and says PPA (Custody CA) or EPA (EPA Custody CA). In privacy mode the certificate path and the Encedo revocation lists are checked here; only the CA certificates and the lists are fetched, from pki.encedo.com.',
   roster: 'TH1 is recomputed from the seats and gives the six words. If they differ from the words read out during the ceremony, the roster was not the one you agreed to.',
   tree: 'For every working key: one public key from all its members, each attested by that member\'s module (CURVE448, ECDH only, derived). TH2 is recomputed from them.',
   result: 'One attestation per seat, each from that seat\'s module: the same key ID, type and label as in the parameters, derived in the module. For a key pair, the same public key in all.',

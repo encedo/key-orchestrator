@@ -21,7 +21,22 @@ export function makeAuthorize(getHem, { onSignedIn, log, host } = {}) {
   return (scopes, why) => { const p = busy.then(() => ask(getHem(), scopes, why, { onSignedIn, log, host })); busy = p.catch(() => {}); return p; };
 }
 
+// The SDK hands out a cached token that covers the scopes (one token, several scopes: the seat's
+// gen + use:session + use:pq serves the post-quantum round and the rounds too) for as long as it is
+// valid, to the last second. One about to run out would fail the requests it is asked for: then the
+// cache is dropped and a new token is issued from the remembered session key, without the dialog.
+const MARGIN = 60;   // s
+function nearEnd(hem, scopes) {
+  const now = Date.now() / 1000;
+  const covering = (hem.tokens ?? []).filter((t) => {
+    const has = [].concat(t.scope).flatMap((x) => String(x).split(/[\s,]+/));
+    return scopes.every((s) => has.includes(s));
+  });
+  return covering.length > 0 && covering.every((t) => t.exp - now < MARGIN);
+}
+
 async function ask(hem, scopes, why, { onSignedIn, log, host }) {
+  if (nearEnd(hem, scopes)) hem.clearCache();
   if (!ALWAYS_ASK(scopes)) {
     try {
       const t = await hem.authorizePassword(null, scopes, { expSeconds: EXP });
